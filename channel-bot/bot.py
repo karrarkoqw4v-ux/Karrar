@@ -309,6 +309,7 @@ async def add_helper(m: Message, bot: Bot):
         await m.answer("ℹ️ هذا البوت مضاف مسبقاً.")
         return
     HELPER_BOTS.append(hb)
+    USERNAMES[hb.id] = me.username
     db.execute("INSERT OR IGNORE INTO helpers(token,username) VALUES(?,?)", (tok, me.username))
     db.commit()
     missing = []
@@ -604,20 +605,50 @@ def to_reaction(it: dict):
     return ReactionTypeCustomEmoji(custom_emoji_id=it["v"]) if it["t"] == "c" else ReactionTypeEmoji(emoji=it["v"])
 
 
-async def react(bot_obj: Bot, chat_id: int, msg_id: int, it: dict, owner_bot: Bot, owner_id: int, warned: set):
+USERNAMES: dict[int, str] = {}
+
+
+def why(err: str) -> str:
+    e = err.lower()
+    if "chat not found" in e or "not enough rights" in e or "admin" in e or "kicked" in e or "forbidden" in e:
+        return "missing"      # البوت ليس مشرفاً في القناة
+    if "reaction_invalid" in e or "reaction" in e:
+        return "reaction"     # الإيموجي غير مسموح في القناة
+    return "other"
+
+
+async def react(bot_obj: Bot, chat_id: int, msg_id: int, it: dict):
+    """يعيد (اسم البوت، سبب الفشل أو None)"""
+    name = USERNAMES.get(bot_obj.id, str(bot_obj.id))
     try:
         await bot_obj.set_message_reaction(chat_id, msg_id, [to_reaction(it)])
+        return name, None
     except Exception as e:  # noqa: BLE001
-        log.info("react fail %s: %s", it, e)
-        key = (chat_id, it["t"])
-        if key not in warned:
-            warned.add(key)
-            what = "الإيموجيات المميزة 💎 غير مفعّلة في هذه القناة (قناة عادية أو غير مسموحة)" if it["t"] == "c" \
-                else "هذا الإيموجي غير مفعّل ضمن التفاعلات المسموحة في القناة"
-            try:
-                await owner_bot.send_message(owner_id, f"⚠️ تعذّر التفاعل: {what}.\nراجع إعدادات التفاعلات في القناة.")
-            except Exception:  # noqa: BLE001
-                pass
+        log.info("react fail %s by @%s: %s", it, name, e)
+        return name, why(str(e))
+
+
+async def post_reactions(owner_bot: Bot, owner_id: int, chat_id: int, msg_id: int, jobs: list):
+    res = await asyncio.gather(*[react(a, chat_id, msg_id, it) for a, it in jobs])
+    missing = sorted({n for n, r in res if r == "missing"})
+    bad = [r for _, r in res if r in ("reaction", "other")]
+    ok = sum(1 for _, r in res if r is None)
+    msgs = []
+    if missing and (chat_id, "missing") not in WARNED:
+        WARNED.add((chat_id, "missing"))
+        msgs.append(f"⚠️ <b>{len(missing)}</b> بوت لم يتمكن من التفاعل لأنه <b>ليس مشرفاً في القناة</b>:\n"
+                    + " ".join("@" + n for n in missing[:40]) + "\n\nأضفها مشرفة في القناة (الصلاحيات الكاملة).")
+    if bad and (chat_id, "bad") not in WARNED:
+        WARNED.add((chat_id, "bad"))
+        msgs.append("⚠️ بعض الإيموجيات رفضها تيليجرام في هذه القناة (قد تكون مميزة 💎 أو غير مسموحة). راجع إعدادات التفاعلات.")
+    if ok and (chat_id, "ok") not in WARNED:
+        WARNED.add((chat_id, "ok"))
+        msgs.append(f"✅ نجح التفاعل: <b>{ok}</b> تفاعلاً على أول منشور.")
+    for t in msgs:
+        try:
+            await owner_bot.send_message(owner_id, t)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 WARNED: set = set()
@@ -635,9 +666,8 @@ async def on_post(m: Message, bot: Bot):
     # توزيع عادل: جولة لكل مرحلة تفاعل، فيأخذ كل إيموجي حصته قبل أن يتكرر أي إيموجي
     slots = [it for _ in range(ch["per_count"]) for it in items]
     actors = [bot] + HELPER_BOTS
-    for actor, it in zip(actors, slots):
-        await asyncio.sleep(random.uniform(0.4, 2.0))
-        asyncio.create_task(react(actor, m.chat.id, m.message_id, it, bot, ch["owner_id"], WARNED))
+    jobs = list(zip(actors, slots))
+    asyncio.create_task(post_reactions(bot, ch["owner_id"], m.chat.id, m.message_id, jobs))
 
 
 @router.my_chat_member()
@@ -660,6 +690,11 @@ async def main():
     HELPER_BOTS.extend(make_bot(r["token"]) for r in db.execute("SELECT token FROM helpers"))
     dp = Dispatcher()
     dp.include_router(router)
+    for hb in [bot] + HELPER_BOTS:
+        try:
+            USERNAMES[hb.id] = (await hb.get_me()).username
+        except Exception:  # noqa: BLE001
+            pass
     asyncio.create_task(poll_scheduler(bot))
     me = await bot.get_me()
     log.info("started @%s with %d helper bots", me.username, len(HELPER_BOTS))
