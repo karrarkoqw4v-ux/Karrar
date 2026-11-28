@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS channels(
   chat_id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, title TEXT, username TEXT,
   emojis TEXT NOT NULL DEFAULT '[]', per_count INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
   added_ts INTEGER NOT NULL DEFAULT (strftime('%s','now')));
+CREATE TABLE IF NOT EXISTS helpers(token TEXT PRIMARY KEY, username TEXT);
 CREATE TABLE IF NOT EXISTS users(uid INTEGER PRIMARY KEY, name TEXT, ts INTEGER DEFAULT (strftime('%s','now')));
 """)
 db.commit()
@@ -265,6 +266,56 @@ async def shared(m: Message, bot: Bot):
     await m.answer(text, reply_markup=main_kb())
 
 
+def is_admin(uid: int) -> bool:
+    ids = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()}
+    if ids:
+        return uid in ids
+    r = db.execute("SELECT uid FROM users ORDER BY ts, rowid LIMIT 1").fetchone()
+    return bool(r) and r["uid"] == uid
+
+
+@router.message(Command("addhelper"))
+async def add_helper(m: Message, bot: Bot):
+    """/addhelper TOKEN — يضيف بوتاً مساعداً (كل بوت = تفاعل واحد إضافي على كل منشور)"""
+    if not is_admin(m.from_user.id):
+        return
+    parts = (m.text or "").split(maxsplit=1)
+    try:
+        await m.delete()  # حذف الرسالة لإخفاء التوكن
+    except Exception:  # noqa: BLE001
+        pass
+    if len(parts) < 2:
+        await m.answer("أرسل: <code>/addhelper TOKEN</code>\nأنشئ بوتات من @BotFather ثم أضفها <b>مشرفة</b> في قناتك.")
+        return
+    tok = parts[1].strip()
+    hb = make_bot(tok)
+    try:
+        me = await hb.get_me()
+    except Exception:  # noqa: BLE001
+        await hb.session.close()
+        await m.answer("⛔ التوكن غير صالح.")
+        return
+    if tok == TOKEN or any(h.token == tok for h in HELPER_BOTS):
+        await hb.session.close()
+        await m.answer("ℹ️ هذا البوت مضاف مسبقاً.")
+        return
+    HELPER_BOTS.append(hb)
+    db.execute("INSERT OR IGNORE INTO helpers(token,username) VALUES(?,?)", (tok, me.username))
+    db.commit()
+    missing = []
+    for r in my_channels(m.from_user.id):
+        try:
+            mem = await hb.get_chat_member(r["chat_id"], hb.id)
+            if mem.status != ChatMemberStatus.ADMINISTRATOR:
+                missing.append(r["title"])
+        except Exception:  # noqa: BLE001
+            missing.append(r["title"])
+    msg = f"✅ تمت إضافة البوت المساعد @{me.username}\n🤖 إجمالي البوتات الآن: <b>{1 + len(HELPER_BOTS)}</b> = تفاعلات لكل منشور."
+    if missing:
+        msg += "\n\n⚠️ أضفه <b>مشرفاً</b> في: " + "، ".join(missing)
+    await m.answer(msg)
+
+
 @router.message(F.text == BTN_MY)
 async def mine(m: Message):
     rows = my_channels(m.from_user.id)
@@ -366,7 +417,7 @@ async def finish(msg: Message, state: FSMContext, n: int, bot: Bot):
     note = ""
     if want > bots:
         note = (f"\n\n<blockquote>⚠️ تيليجرام يسمح لكل بوت بتفاعل واحد فقط على المنشور. المتاح الآن <b>{bots}</b> بوت، "
-                f"فسيصل التفاعل الفعلي إلى <b>{bots}</b> لكل منشور. لزيادته أضف بوتات مساعدة في HELPER_TOKENS.</blockquote>")
+                f"فسيصل التفاعل الفعلي إلى <b>{bots}</b> لكل منشور. لزيادته أنشئ بوتات من @BotFather وأضفها بالأمر <code>/addhelper TOKEN</code> ثم اجعلها مشرفة في القناة.</blockquote>")
     await msg.answer("🎊 <b>تم حفظ الإعدادات بنجاح</b>\n━━━━━━━━━━━━━━━━━━\n"
                      f"🎭 الإيموجيات: {' '.join(emo_label(i) for i in items)}\n"
                      f"🔁 التفاعل لكل إيموجي: <b>{n}</b>\n\n"
@@ -443,6 +494,7 @@ def make_bot(token: str) -> Bot:
 async def main():
     bot = make_bot(TOKEN)
     HELPER_BOTS.extend(make_bot(t) for t in HELPERS)
+    HELPER_BOTS.extend(make_bot(r["token"]) for r in db.execute("SELECT token FROM helpers"))
     dp = Dispatcher()
     dp.include_router(router)
     me = await bot.get_me()
