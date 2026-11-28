@@ -42,6 +42,7 @@ BTN_ADD = "➕ إضافة قناة"
 BTN_EMO = "🎭 الإيموجيات"
 BTN_MY = "📡 قنواتي"
 BTN_POLL = "📊 الاستطلاعات"
+BTN_BOTS = "🤖 البوتات المساعدة"
 
 # إيموجيات التفاعل المسموحة في تيليجرام (بدون FE0F)
 ALLOWED = ("👍 👎 ❤ 🔥 🥰 👏 😁 🤔 🤯 😱 🤬 😢 🎉 🤩 🤮 💩 🙏 👌 🕊 🤡 🥱 🥴 😍 🐳 ❤‍🔥 🌚 🌭 💯 🤣 ⚡ 🍌 🏆 💔 🤨 😐 "
@@ -117,7 +118,7 @@ def main_kb() -> ReplyKeyboardMarkup:
             user_administrator_rights=ChatAdministratorRights(**FULL),
             bot_administrator_rights=ChatAdministratorRights(**FULL),
             bot_is_member=False, request_title=True, request_username=True))
-    return ReplyKeyboardMarkup(keyboard=[[add], [KeyboardButton(text=BTN_EMO), KeyboardButton(text=BTN_POLL)], [KeyboardButton(text=BTN_MY)]],
+    return ReplyKeyboardMarkup(keyboard=[[add], [KeyboardButton(text=BTN_EMO), KeyboardButton(text=BTN_POLL)], [KeyboardButton(text=BTN_BOTS), KeyboardButton(text=BTN_MY)]],
                                resize_keyboard=True, input_field_placeholder="اختر من القائمة 👇")
 
 
@@ -602,7 +603,7 @@ async def poll_scheduler(bot: Bot):
 
 # ───────────────────────── الأوامر ─────────────────────────
 COMMANDS = [("start", "🏠 القائمة الرئيسية"), ("channels", "📡 قنواتي المربوطة"), ("emojis", "🎭 ضبط الإيموجيات"),
-            ("polls", "📊 الاستطلاعات التلقائية"), ("status", "📈 حالة البوت والتفاعل"), ("help", "ℹ️ المساعدة")]
+            ("polls", "📊 الاستطلاعات التلقائية"), ("bots", "🤖 البوتات المساعدة"), ("status", "📈 حالة البوت والتفاعل"), ("help", "ℹ️ المساعدة")]
 
 HELP = ("ℹ️ <b>أوامر البوت</b>\n━━━━━━━━━━━━━━━━━━\n"
         + "\n".join(f"/{c} — {d}" for c, d in COMMANDS)
@@ -646,6 +647,91 @@ async def cmd_status(m: Message):
                      f"├ 🔄 المرافقة: {'🟢 تعمل' if r['active'] else '🔴 متوقفة'}\n"
                      f"└ 📊 الاستطلاعات: {'🟢 كل ' + str(r['poll_hours']) + ' ساعة' if r['poll_active'] else '🔴 متوقفة'}")
     await m.answer("📈 <b>حالة البوت</b>\n━━━━━━━━━━━━━━━━━━\n" + "\n".join(lines))
+
+
+# ───────────────────────── قسم البوتات المساعدة ─────────────────────────
+BOTS_PAGE = 10
+ADMIN_LINK = "https://t.me/{u}?startchannel=true&admin=manage_chat+change_info+post_messages+edit_messages+delete_messages+invite_users"
+
+
+async def is_admin_in(b: Bot, chat_id: int) -> bool:
+    try:
+        return (await b.get_chat_member(chat_id, b.id)).status == ChatMemberStatus.ADMINISTRATOR
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def bots_view(chat_id: int, page: int):
+    allb = [B_MAIN] + HELPER_BOTS
+    flags = await asyncio.gather(*[is_admin_in(b, chat_id) for b in allb])
+    done = sum(flags)
+    pages = max(1, -(-len(allb) // BOTS_PAGE))
+    page = max(0, min(page, pages - 1))
+    r = get_channel(chat_id)
+    text = ("🤖 <b>البوتات المساعدة</b>\n━━━━━━━━━━━━━━━━━━\n"
+            f"📡 القناة: <b>{r['title']}</b>\n"
+            f"👥 إجمالي البوتات: <b>{len(allb)}</b> (مع البوت الأساسي)\n"
+            f"✅ مشرفة في القناة: <b>{done}</b>  |  ➕ تحتاج إضافة: <b>{len(allb) - done}</b>\n\n"
+            "<blockquote>اضغط على أي بوت ➕ لإضافته <b>مشرفاً</b> في قناتك بصلاحيات كاملة.</blockquote>\n"
+            f"📄 صفحة {page + 1}/{pages}")
+    rows, row = [], []
+    for i in range(page * BOTS_PAGE, min(len(allb), (page + 1) * BOTS_PAGE)):
+        u = USERNAMES.get(allb[i].id) or str(allb[i].id)
+        tag = "👑" if i == 0 else ("✅" if flags[i] else "➕")
+        row.append(InlineKeyboardButton(text=f"{tag} @{u}", url=ADMIN_LINK.format(u=u)))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="◀️ السابق", callback_data=f"bp:{chat_id}:{page - 1}"))
+    nav.append(InlineKeyboardButton(text="🔄 تحديث", callback_data=f"bp:{chat_id}:{page}"))
+    if page < pages - 1:
+        nav.append(InlineKeyboardButton(text="التالي ▶️", callback_data=f"bp:{chat_id}:{page + 1}"))
+    rows.append(nav)
+    return text, InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.message(F.text == BTN_BOTS)
+async def bots_menu(m: Message):
+    rows = my_channels(m.from_user.id)
+    if not rows:
+        await m.answer("📭 اربط قناة أولاً بالضغط على «➕ إضافة قناة».")
+    elif len(rows) == 1:
+        t, kb = await bots_view(rows[0]["chat_id"], 0)
+        await m.answer(t, reply_markup=kb)
+    else:
+        await m.answer("📡 <b>اختر القناة:</b>", reply_markup=chan_pick_kb(rows, "bc"))
+
+
+@router.message(Command("bots"))
+async def cmd_bots(m: Message):
+    await bots_menu(m)
+
+
+@router.callback_query(F.data.startswith("bc:"))
+async def cb_bc(c: CallbackQuery):
+    cid = int(c.data[3:])
+    if not owned(c.from_user.id, cid):
+        return await c.answer()
+    await c.answer()
+    t, kb = await bots_view(cid, 0)
+    await c.message.answer(t, reply_markup=kb)
+
+
+@router.callback_query(F.data.startswith("bp:"))
+async def cb_bp(c: CallbackQuery):
+    _, cid, pg = c.data.split(":")
+    if not owned(c.from_user.id, int(cid)):
+        return await c.answer()
+    await c.answer("🔄")
+    t, kb = await bots_view(int(cid), int(pg))
+    try:
+        await c.message.edit_text(t, reply_markup=kb)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ───────────────────────── المرافقة التلقائية ─────────────────────────
@@ -701,6 +787,7 @@ async def post_reactions(owner_bot: Bot, owner_id: int, chat_id: int, msg_id: in
 
 WARNED: set = set()
 HELPER_BOTS: list[Bot] = []
+B_MAIN: Bot = None  # type: ignore
 
 
 @router.channel_post()
@@ -733,7 +820,8 @@ def make_bot(token: str) -> Bot:
 
 
 async def main():
-    bot = make_bot(TOKEN)
+    global B_MAIN
+    bot = B_MAIN = make_bot(TOKEN)
     HELPER_BOTS.extend(make_bot(t) for t in HELPERS)
     HELPER_BOTS.extend(make_bot(r["token"]) for r in db.execute("SELECT token FROM helpers"))
     dp = Dispatcher()
