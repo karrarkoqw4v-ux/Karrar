@@ -12,6 +12,7 @@ import os
 import random
 import sqlite3
 import ssl
+import time
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F, Router
@@ -40,6 +41,7 @@ MAX_EMOJIS = 50
 BTN_ADD = "➕ إضافة قناة"
 BTN_EMO = "🎭 الإيموجيات"
 BTN_MY = "📡 قنواتي"
+BTN_POLL = "📊 الاستطلاعات"
 
 # إيموجيات التفاعل المسموحة في تيليجرام (بدون FE0F)
 ALLOWED = ("👍 👎 ❤ 🔥 🥰 👏 😁 🤔 🤯 😱 🤬 😢 🎉 🤩 🤮 💩 🙏 👌 🕊 🤡 🥱 🥴 😍 🐳 ❤‍🔥 🌚 🌭 💯 🤣 ⚡ 🍌 🏆 💔 🤨 😐 "
@@ -64,6 +66,12 @@ CREATE TABLE IF NOT EXISTS channels(
 CREATE TABLE IF NOT EXISTS helpers(token TEXT PRIMARY KEY, username TEXT);
 CREATE TABLE IF NOT EXISTS users(uid INTEGER PRIMARY KEY, name TEXT, ts INTEGER DEFAULT (strftime('%s','now')));
 """)
+for _col in ("poll_active INTEGER NOT NULL DEFAULT 0", "poll_hours INTEGER NOT NULL DEFAULT 12", "poll_last INTEGER NOT NULL DEFAULT 0"):
+    try:
+        db.execute("ALTER TABLE channels ADD COLUMN " + _col)
+    except sqlite3.OperationalError:
+        pass
+db.execute("CREATE TABLE IF NOT EXISTS polls(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, question TEXT, options TEXT)")
 db.commit()
 
 
@@ -84,7 +92,8 @@ WELCOME = (
     "<b>📋 خطوات البدء:</b>\n\n"
     "<b>١</b> ➜ اضغط على زر <b>«➕ إضافة قناة»</b> واختر قناتك من القائمة\n"
     "<b>٢</b> ➜ أضف البوت <b>مشرفاً</b> في القناة وامنحه <b>الصلاحيات كاملة</b> ✅\n"
-    "<b>٣</b> ➜ اضغط على زر <b>«🎭 الإيموجيات»</b> وحدّد الإيموجيات وعدد التفاعلات\n\n"
+    "<b>٣</b> ➜ اضغط على زر <b>«🎭 الإيموجيات»</b> وحدّد الإيموجيات وعدد التفاعلات\n"
+    "<b>٤</b> ➜ فعّل <b>«📊 الاستطلاعات»</b> لينشر البوت استطلاعات تلقائية تحرّك قناتك\n\n"
     "━━━━━━━━━━━━━━━━━━\n"
     "<blockquote>💡 تنبيه: يجب أن تكون أنت مالك القناة أو مشرفاً فيها حتى تتمكن من ربطها.</blockquote>"
 )
@@ -108,7 +117,7 @@ def main_kb() -> ReplyKeyboardMarkup:
             user_administrator_rights=ChatAdministratorRights(**FULL),
             bot_administrator_rights=ChatAdministratorRights(**FULL),
             bot_is_member=False, request_title=True, request_username=True))
-    return ReplyKeyboardMarkup(keyboard=[[add], [KeyboardButton(text=BTN_EMO), KeyboardButton(text=BTN_MY)]],
+    return ReplyKeyboardMarkup(keyboard=[[add], [KeyboardButton(text=BTN_EMO), KeyboardButton(text=BTN_POLL)], [KeyboardButton(text=BTN_MY)]],
                                resize_keyboard=True, input_field_placeholder="اختر من القائمة 👇")
 
 
@@ -436,6 +445,160 @@ async def txt_count(m: Message, state: FSMContext, bot: Bot):
     await finish(m, state, n, bot)
 
 
+# ───────────────────────── الاستطلاعات التلقائية ─────────────────────────
+POLL_BANK = [
+    ("🔥 ما رأيك بمحتوى القناة؟", ["رائع جداً 😍", "جيد 👍", "يحتاج تطوير 🤔"]),
+    ("⏰ متى تفضّل أن ننشر المحتوى الجديد؟", ["الصباح ☀️", "الظهيرة 🌤", "المساء 🌆", "الليل 🌙"]),
+    ("🎯 ما نوع المحتوى الذي تريد المزيد منه؟", ["معلومات مفيدة 📚", "ترفيه 😂", "عروض وأخبار 📣", "كل ما سبق ✨"]),
+    ("💬 هل تتابع القناة يومياً؟", ["نعم يومياً ✅", "أحياناً 🕐", "أول مرة 👋"]),
+    ("⭐ قيّم تجربتك مع القناة", ["⭐⭐⭐⭐⭐", "⭐⭐⭐⭐", "⭐⭐⭐", "⭐⭐"]),
+    ("🤝 هل رشّحت القناة لأصدقائك؟", ["نعم ✅", "سأفعل قريباً 🔜", "لا بعد 🙈"]),
+    ("🌟 ما أكثر ما يعجبك في القناة؟", ["التنوع 🎨", "الجودة 💎", "سرعة النشر ⚡", "التفاعل 💬"]),
+    ("📅 كم مرة تريد منشورات في اليوم؟", ["١–٢ 📌", "٣–٥ 📚", "أكثر من ٥ 🚀"]),
+    ("😍 أي إيموجي يعبّر عن مزاجك اليوم؟", ["😎", "🥳", "😴", "🤯"]),
+    ("🏆 صوّت: أفضل فقرة في القناة؟", ["الأخبار 📰", "المسابقات 🎁", "النصائح 💡", "الميمز 😂"]),
+]
+
+
+class P(StatesGroup):
+    add = State()
+
+
+def poll_panel(r) -> tuple[str, InlineKeyboardMarkup]:
+    n = db.execute("SELECT COUNT(*) c FROM polls WHERE chat_id=?", (r["chat_id"],)).fetchone()["c"]
+    st = "🟢 مفعّلة" if r["poll_active"] else "🔴 متوقفة"
+    text = ("📊 <b>الاستطلاعات التلقائية</b>\n━━━━━━━━━━━━━━━━━━\n"
+            f"📡 القناة: <b>{r['title']}</b>\n"
+            f"⚙️ الحالة: {st}\n"
+            f"⏱ كل: <b>{r['poll_hours']}</b> ساعة\n"
+            f"📝 استطلاعاتك المخصصة: <b>{n}</b> (+ {len(POLL_BANK)} جاهزة)")
+    c = r["chat_id"]
+    hours = [InlineKeyboardButton(text=(f"✅{h}س" if h == r["poll_hours"] else f"{h}س"), callback_data=f"ph:{c}:{h}")
+             for h in (3, 6, 12, 24)]
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=("⏸ إيقاف" if r["poll_active"] else "▶️ تفعيل"), callback_data=f"pt:{c}")],
+        hours,
+        [InlineKeyboardButton(text="➕ إضافة استطلاع", callback_data=f"pa:{c}"),
+         InlineKeyboardButton(text="🚀 نشر الآن", callback_data=f"pn:{c}")]])
+    return text, kb
+
+
+async def show_poll(msg: Message, chat_id: int, edit: bool = False):
+    r = get_channel(chat_id)
+    text, kb = poll_panel(r)
+    await (msg.edit_text(text, reply_markup=kb) if edit else msg.answer(text, reply_markup=kb))
+
+
+@router.message(F.text == BTN_POLL)
+async def poll_menu(m: Message):
+    rows = my_channels(m.from_user.id)
+    if not rows:
+        await m.answer("📭 اربط قناة أولاً بالضغط على «➕ إضافة قناة».")
+    elif len(rows) == 1:
+        await show_poll(m, rows[0]["chat_id"])
+    else:
+        await m.answer("📡 <b>اختر القناة:</b>", reply_markup=chan_pick_kb(rows, "pl"))
+
+
+def owned(uid: int, chat_id: int):
+    r = get_channel(chat_id)
+    return r if r and r["owner_id"] == uid else None
+
+
+@router.callback_query(F.data.startswith("pl:"))
+async def cb_pl(c: CallbackQuery):
+    await c.answer()
+    if owned(c.from_user.id, int(c.data[3:])):
+        await show_poll(c.message, int(c.data[3:]))
+
+
+@router.callback_query(F.data.startswith("pt:"))
+async def cb_pt(c: CallbackQuery):
+    cid = int(c.data[3:])
+    r = owned(c.from_user.id, cid)
+    if not r:
+        return await c.answer()
+    db.execute("UPDATE channels SET poll_active=?, poll_last=? WHERE chat_id=?",
+               (0 if r["poll_active"] else 1, int(time.time()), cid))
+    db.commit()
+    await c.answer("تم ✅")
+    await show_poll(c.message, cid, edit=True)
+
+
+@router.callback_query(F.data.startswith("ph:"))
+async def cb_ph(c: CallbackQuery):
+    _, cid, h = c.data.split(":")
+    if not owned(c.from_user.id, int(cid)):
+        return await c.answer()
+    db.execute("UPDATE channels SET poll_hours=? WHERE chat_id=?", (int(h), int(cid)))
+    db.commit()
+    await c.answer("تم ✅")
+    await show_poll(c.message, int(cid), edit=True)
+
+
+@router.callback_query(F.data.startswith("pa:"))
+async def cb_pa(c: CallbackQuery, state: FSMContext):
+    cid = int(c.data[3:])
+    if not owned(c.from_user.id, cid):
+        return await c.answer()
+    await state.set_state(P.add)
+    await state.update_data(poll_chat=cid)
+    await c.message.answer("📝 أرسل الاستطلاع بهذا الشكل (كل سطر):\n"
+                           "<blockquote>السؤال\nالخيار الأول\nالخيار الثاني\nالخيار الثالث</blockquote>\n"
+                           "من خيارين إلى 10 خيارات.")
+    await c.answer()
+
+
+@router.message(P.add, F.text)
+async def got_poll(m: Message, state: FSMContext):
+    lines = [x.strip() for x in m.text.splitlines() if x.strip()]
+    if len(lines) < 3 or len(lines) > 11 or len(lines[0]) > 300 or any(len(x) > 100 for x in lines[1:]):
+        await m.answer("⚠️ الصيغة غير صحيحة: سطر للسؤال (≤300 حرف) ثم من 2 إلى 10 خيارات (≤100 حرف لكل خيار).")
+        return
+    d = await state.get_data()
+    db.execute("INSERT INTO polls(chat_id,question,options) VALUES(?,?,?)",
+               (d["poll_chat"], lines[0], json.dumps(lines[1:], ensure_ascii=False)))
+    db.commit()
+    await state.clear()
+    await m.answer("✅ تمت إضافة الاستطلاع، وسيدخل في الدورة التلقائية.", reply_markup=main_kb())
+    await show_poll(m, d["poll_chat"])
+
+
+async def send_auto_poll(bot: Bot, chat_id: int) -> bool:
+    custom = [(r["question"], json.loads(r["options"])) for r in
+              db.execute("SELECT question,options FROM polls WHERE chat_id=?", (chat_id,))]
+    q, opts = random.choice(custom + POLL_BANK)
+    try:
+        await bot.send_poll(chat_id, q, options=opts, is_anonymous=True)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.warning("poll fail %s: %s", chat_id, e)
+        return False
+
+
+@router.callback_query(F.data.startswith("pn:"))
+async def cb_pn(c: CallbackQuery, bot: Bot):
+    cid = int(c.data[3:])
+    if not owned(c.from_user.id, cid):
+        return await c.answer()
+    ok = await send_auto_poll(bot, cid)
+    await c.answer("🚀 تم نشر الاستطلاع" if ok else "⛔ تعذّر النشر: تأكد أن البوت مشرف ويملك صلاحية النشر", show_alert=not ok)
+
+
+async def poll_scheduler(bot: Bot):
+    while True:
+        await asyncio.sleep(60)
+        try:
+            now = int(time.time())
+            for r in db.execute("SELECT * FROM channels WHERE poll_active=1 AND active=1").fetchall():
+                if now - r["poll_last"] >= r["poll_hours"] * 3600:
+                    await send_auto_poll(bot, r["chat_id"])
+                    db.execute("UPDATE channels SET poll_last=? WHERE chat_id=?", (now, r["chat_id"]))
+                    db.commit()
+        except Exception as e:  # noqa: BLE001
+            log.warning("scheduler: %s", e)
+
+
 # ───────────────────────── المرافقة التلقائية ─────────────────────────
 def to_reaction(it: dict):
     return ReactionTypeCustomEmoji(custom_emoji_id=it["v"]) if it["t"] == "c" else ReactionTypeEmoji(emoji=it["v"])
@@ -497,6 +660,7 @@ async def main():
     HELPER_BOTS.extend(make_bot(r["token"]) for r in db.execute("SELECT token FROM helpers"))
     dp = Dispatcher()
     dp.include_router(router)
+    asyncio.create_task(poll_scheduler(bot))
     me = await bot.get_me()
     log.info("started @%s with %d helper bots", me.username, len(HELPER_BOTS))
     await dp.start_polling(bot, allowed_updates=["message", "callback_query", "channel_post", "my_chat_member"])
