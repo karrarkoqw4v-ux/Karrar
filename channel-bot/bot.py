@@ -95,6 +95,10 @@ FULL = dict(is_anonymous=False, can_manage_chat=True, can_delete_messages=True, 
             can_edit_stories=True, can_delete_stories=True)
 
 
+if "can_send_welcome_messages" in ChatAdministratorRights.model_fields:  # حسب إصدار aiogram
+    FULL["can_send_welcome_messages"] = True
+
+
 def main_kb() -> ReplyKeyboardMarkup:
     add = KeyboardButton(
         text=BTN_ADD,
