@@ -22,7 +22,7 @@ from aiogram.enums import ChatMemberStatus, ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import (CallbackQuery, ChatAdministratorRights, InlineKeyboardButton, InlineKeyboardMarkup,
+from aiogram.types import (BotCommand, CallbackQuery, ChatAdministratorRights, InlineKeyboardButton, InlineKeyboardMarkup,
                            KeyboardButton, KeyboardButtonRequestChat, Message, ReactionTypeCustomEmoji,
                            ReactionTypeEmoji, ReplyKeyboardMarkup)
 from dotenv import load_dotenv
@@ -600,6 +600,54 @@ async def poll_scheduler(bot: Bot):
             log.warning("scheduler: %s", e)
 
 
+# ───────────────────────── الأوامر ─────────────────────────
+COMMANDS = [("start", "🏠 القائمة الرئيسية"), ("channels", "📡 قنواتي المربوطة"), ("emojis", "🎭 ضبط الإيموجيات"),
+            ("polls", "📊 الاستطلاعات التلقائية"), ("status", "📈 حالة البوت والتفاعل"), ("help", "ℹ️ المساعدة")]
+
+HELP = ("ℹ️ <b>أوامر البوت</b>\n━━━━━━━━━━━━━━━━━━\n"
+        + "\n".join(f"/{c} — {d}" for c, d in COMMANDS)
+        + "\n\n<blockquote>لإضافة قناة اضغط «➕ إضافة قناة» من القائمة (/start).</blockquote>")
+
+
+@router.message(Command("help"))
+async def cmd_help(m: Message):
+    await m.answer(HELP, reply_markup=main_kb())
+
+
+@router.message(Command("channels"))
+async def cmd_channels(m: Message):
+    await mine(m)
+
+
+@router.message(Command("emojis"))
+async def cmd_emojis(m: Message, state: FSMContext):
+    await state.clear()
+    await emo_menu(m, state)
+
+
+@router.message(Command("polls"))
+async def cmd_polls(m: Message, state: FSMContext):
+    await state.clear()
+    await poll_menu(m)
+
+
+@router.message(Command("status"))
+async def cmd_status(m: Message):
+    rows = my_channels(m.from_user.id)
+    bots = 1 + len(HELPER_BOTS)
+    lines = [f"🤖 البوتات العاملة: <b>{bots}</b> (تفاعل لكل منشور حتى <b>{bots}</b>)"]
+    if not rows:
+        lines.append("📭 لا توجد قنوات مربوطة.")
+    for r in rows:
+        n_em = len(json.loads(r["emojis"]))
+        total = min(bots, n_em * r["per_count"])
+        lines.append(f"\n📡 <b>{r['title']}</b>\n├ 🎭 إيموجيات: <b>{n_em}</b> × {r['per_count']}\n"
+                     f"├ ✅ التفاعل الفعلي لكل منشور: <b>{total}</b>\n"
+                     f"├ 🔄 المرافقة: {'🟢 تعمل' if r['active'] else '🔴 متوقفة'}\n"
+                     f"└ 📊 الاستطلاعات: {'🟢 كل ' + str(r['poll_hours']) + ' ساعة' if r['poll_active'] else '🔴 متوقفة'}")
+    await m.answer("📈 <b>حالة البوت</b>\n━━━━━━━━━━━━━━━━━━\n" + "\n".join(lines))
+
+
 # ───────────────────────── المرافقة التلقائية ─────────────────────────
 def to_reaction(it: dict):
     return ReactionTypeCustomEmoji(custom_emoji_id=it["v"]) if it["t"] == "c" else ReactionTypeEmoji(emoji=it["v"])
@@ -695,6 +743,7 @@ async def main():
             USERNAMES[hb.id] = (await hb.get_me()).username
         except Exception:  # noqa: BLE001
             pass
+    await bot.set_my_commands([BotCommand(command=c, description=d) for c, d in COMMANDS])
     asyncio.create_task(poll_scheduler(bot))
     me = await bot.get_me()
     log.info("started @%s with %d helper bots", me.username, len(HELPER_BOTS))
