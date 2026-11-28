@@ -469,8 +469,8 @@ async def on_post(m: Message, bot: Bot):
     items = json.loads(ch["emojis"])
     if not items:
         return
-    slots = [it for it in items for _ in range(ch["per_count"])]
-    random.shuffle(slots)
+    # توزيع عادل: جولة لكل مرحلة تفاعل، فيأخذ كل إيموجي حصته قبل أن يتكرر أي إيموجي
+    slots = [it for _ in range(ch["per_count"]) for it in items]
     actors = [bot] + HELPER_BOTS
     for actor, it in zip(actors, slots):
         await asyncio.sleep(random.uniform(0.4, 2.0))
