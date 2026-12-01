@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>واجهة محادثات بأسلوب واتساب</title>
+<style>
+:root{
+  --green:#00a884; --green-d:#008069; --bg:#fff; --bg2:#f0f2f5; --text:#111b21; --muted:#667781;
+  --bubble-out:#d9fdd3; --bubble-in:#fff; --chat-bg:#efeae2; --line:#e9edef; --badge:#25d366; --tick:#53bdeb;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111b21; --bg2:#202c33; --text:#e9edef; --muted:#8696a0; --bubble-out:#005c4b; --bubble-in:#202c33;
+  --chat-bg:#0b141a; --line:#222d34; --green:#00a884; --green-d:#202c33}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg2);color:var(--text);display:flex;justify-content:center}
+.phone{width:100%;max-width:430px;height:100dvh;background:var(--bg);display:flex;flex-direction:column;position:relative;overflow:hidden}
+header{background:var(--green-d);color:#fff;padding:14px 16px 0}
+@media (prefers-color-scheme:dark){header{color:var(--text)}}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:22px;font-weight:700;padding-bottom:10px}
+.icons{display:flex;gap:18px;font-size:20px}
+.tabs{display:flex}
+.tabs button{flex:1;background:none;border:0;color:inherit;opacity:.7;padding:12px 0;font:600 14px inherit;border-bottom:3px solid transparent;cursor:pointer}
+.tabs button.on{opacity:1;border-color:#fff}
+@media (prefers-color-scheme:dark){.tabs button.on{border-color:var(--green)}}
+.list{flex:1;overflow:auto}
+.chat{display:flex;gap:12px;padding:10px 16px;align-items:center;cursor:pointer}
+.chat:active{background:var(--bg2)}
+.av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:20px;flex:none}
+.meta{flex:1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.name{font-weight:600;font-size:16px}
+.time{font-size:12px;color:var(--muted)}
+.time.new{color:var(--badge)}
+.last{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{background:var(--badge);color:#fff;font-size:12px;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:grid;place-items:center;padding:0 6px}
+.fab{position:absolute;bottom:20px;inset-inline-start:20px;width:56px;height:56px;border-radius:16px;background:var(--green);color:#fff;font-size:26px;border:0;box-shadow:0 4px 12px #0004;cursor:pointer}
+/* chat screen */
+.screen{position:absolute;inset:0;background:var(--chat-bg);display:none;flex-direction:column}
+.screen.open{display:flex}
+.bar{background:var(--green-d);color:#fff;display:flex;align-items:center;gap:10px;padding:10px 12px}
+@media (prefers-color-scheme:dark){.bar{background:var(--bg2);color:var(--text)}}
+.bar .av{width:40px;height:40px;font-size:16px}
+.bar b{display:block;font-size:16px}.bar small{opacity:.8;font-size:12px}
+.bar button{background:none;border:0;color:inherit;font-size:22px;cursor:pointer}
+.msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:4px}
+.day{align-self:center;background:var(--bg2);color:var(--muted);font-size:12px;padding:4px 12px;border-radius:8px;margin:6px 0}
+.m{max-width:80%;padding:6px 10px 4px;border-radius:10px;font-size:15px;line-height:1.5;box-shadow:0 1px 1px #0002;position:relative}
+.m.out{align-self:flex-start;background:var(--bubble-out);border-top-right-radius:2px}
+.m.in{align-self:flex-end;background:var(--bubble-in);border-top-left-radius:2px}
+.m i{font-style:normal;font-size:11px;color:var(--muted);margin-inline-start:8px;float:left;margin-top:6px}
+.m.out i b{color:var(--tick);font-weight:400;margin-inline-start:3px}
+.compose{display:flex;gap:8px;padding:8px;align-items:center}
+.compose input{flex:1;border:0;border-radius:24px;padding:12px 16px;font:15px inherit;background:var(--bubble-in);color:var(--text);outline:0}
+.send{width:48px;height:48px;border-radius:50%;border:0;background:var(--green);color:#fff;font-size:20px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="phone">
+  <header>
+    <div class="top"><span>محادثات</span><span class="icons"><span>📷</span><span>🔍</span><span>⋮</span></span></div>
+    <div class="tabs"><button class="on">المحادثات</button><button>الحالة</button><button>المكالمات</button></div>
+  </header>
+  <div class="list" id="list"></div>
+  <button class="fab" title="محادثة جديدة">✎</button>
+
+  <div class="screen" id="screen">
+    <div class="bar">
+      <button id="back" aria-label="رجوع">➜</button>
+      <div class="av" id="sAv"></div>
+      <div style="flex:1"><b id="sName"></b><small>متصل الآن</small></div>
+      <button>📞</button><button>⋮</button>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <form class="compose" id="form">
+      <input id="inp" placeholder="اكتب رسالة" autocomplete="off">
+      <button class="send" aria-label="إرسال">➤</button>
+    </form>
+  </div>
+</div>
+<script>
+const chats=[
+ {n:"أحمد علي",c:"#00a884",t:"10:42 ص",l:"تمام، نلتقي بعد الظهر",u:2,m:[["in","السلام عليكم، كيف الحال؟"],["out","وعليكم السلام، بخير والحمد لله"],["in","تمام، نلتقي بعد الظهر"]]},
+ {n:"مجموعة العائلة",c:"#7e57c2",t:"9:15 ص",l:"أمي: لا تنسوا الغداء الجمعة",u:5,m:[["in","لا تنسوا الغداء الجمعة"],["out","حاضر 👍"]]},
+ {n:"زينب",c:"#e91e63",t:"أمس",l:"شكراً جزيلاً",u:0,m:[["out","وصلتك الملفات؟"],["in","نعم، شكراً جزيلاً"]]},
+ {n:"فريق العمل",c:"#ff9800",t:"أمس",l:"الاجتماع الساعة 4",u:1,m:[["in","الاجتماع الساعة 4"]]},
+ {n:"محمد حسن",c:"#2196f3",t:"السبت",l:"ok",u:0,m:[["out","جاهز؟"],["in","ok"]]}
+];
+const $=id=>document.getElementById(id);
+const list=$("list"),screen=$("screen"),msgs=$("msgs");
+const ini=n=>n.trim()[0];
+chats.forEach((c,i)=>{
+  const d=document.createElement("div");d.className="chat";
+  d.innerHTML=`<div class="av" style="background:${c.c}">${ini(c.n)}</div>
+  <div class="meta"><div class="row"><span class="name">${c.n}</span><span class="time ${c.u?'new':''}">${c.t}</span></div>
+  <div class="row"><span class="last">${c.l}</span>${c.u?`<span class="badge">${c.u}</span>`:""}</div></div>`;
+  d.onclick=()=>open(c);list.appendChild(d);
+});
+function add(k,t){const m=document.createElement("div");m.className="m "+k;
+  m.innerHTML=`${t}<i>الآن${k==="out"?"<b>✓✓</b>":""}</i>`;msgs.appendChild(m);msgs.scrollTop=1e9}
+function open(c){
+  $("sName").textContent=c.n;$("sAv").textContent=ini(c.n);$("sAv").style.background=c.c;
+  msgs.innerHTML='<div class="day">اليوم</div>';c.m.forEach(x=>add(x[0],x[1]));
+  c.u=0;screen.classList.add("open");
+}
+$("back").onclick=()=>screen.classList.remove("open");
+$("form").onsubmit=e=>{e.preventDefault();const v=$("inp").value.trim();if(v){add("out",v);$("inp").value=""}};
+</script>
+</body>
+</html>
