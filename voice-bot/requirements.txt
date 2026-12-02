@@ -1,0 +1,4 @@
+aiogram>=3.13
+python-dotenv
+aiohttp-socks
+edge-tts
