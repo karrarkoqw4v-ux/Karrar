@@ -1,4 +1,5 @@
 .env
 __pycache__/
-*.ogg
+/*.ogg
 *.mp3
+users.db

@@ -1,0 +1,182 @@
+{
+ "1": {
+  "pitch": "-40Hz",
+  "rate": "-15%",
+  "src": "iraqi_voice_01.wav",
+  "f0": 184
+ },
+ "2": {
+  "pitch": "-40Hz",
+  "rate": "-13%",
+  "src": "iraqi_voice_02.wav",
+  "f0": 186
+ },
+ "3": {
+  "pitch": "-16Hz",
+  "rate": "-25%",
+  "src": "iraqi_voice_03.wav",
+  "f0": 216
+ },
+ "4": {
+  "pitch": "-40Hz",
+  "rate": "-14%",
+  "src": "iraqi_voice_04.wav",
+  "f0": 185
+ },
+ "5": {
+  "pitch": "-16Hz",
+  "rate": "-25%",
+  "src": "iraqi_voice_05.wav",
+  "f0": 216
+ },
+ "6": {
+  "pitch": "-40Hz",
+  "rate": "-16%",
+  "src": "iraqi_voice_06.wav",
+  "f0": 191
+ },
+ "7": {
+  "pitch": "-33Hz",
+  "rate": "-25%",
+  "src": "iraqi_voice_07.wav",
+  "f0": 200
+ },
+ "8": {
+  "pitch": "-37Hz",
+  "rate": "-20%",
+  "src": "iraqi_voice_08.wav",
+  "f0": 195
+ },
+ "9": {
+  "pitch": "+42Hz",
+  "rate": "-16%",
+  "src": "iraqi_voice_09.wav",
+  "f0": 276
+ },
+ "10": {
+  "pitch": "-40Hz",
+  "rate": "-11%",
+  "src": "iraqi_voice_10.wav",
+  "f0": 184
+ },
+ "11": {
+  "pitch": "-39Hz",
+  "rate": "-25%",
+  "src": "iraqi_voice_11.wav",
+  "f0": 194
+ },
+ "12": {
+  "pitch": "-31Hz",
+  "rate": "-25%",
+  "src": "iraqi_voice_12.wav",
+  "f0": 202
+ },
+ "13": {
+  "pitch": "-40Hz",
+  "rate": "+0%",
+  "src": "iraqi_voice_13.wav",
+  "f0": 175
+ },
+ "14": {
+  "pitch": "-22Hz",
+  "rate": "+13%",
+  "src": "iraqi_voice_14.wav",
+  "f0": 211
+ },
+ "15": {
+  "pitch": "-40Hz",
+  "rate": "-19%",
+  "src": "iraqi_voice_15.wav",
+  "f0": 178
+ },
+ "16": {
+  "pitch": "-40Hz",
+  "rate": "-19%",
+  "src": "iraqi_friend_01.wav",
+  "f0": 176
+ },
+ "17": {
+  "pitch": "-34Hz",
+  "rate": "-25%",
+  "src": "iraqi_friend_02.wav",
+  "f0": 198
+ },
+ "18": {
+  "pitch": "-37Hz",
+  "rate": "-25%",
+  "src": "iraqi_friend_03.wav",
+  "f0": 195
+ },
+ "19": {
+  "pitch": "-40Hz",
+  "rate": "-9%",
+  "src": "iraqi_friend_04.wav",
+  "f0": 183
+ },
+ "20": {
+  "pitch": "-40Hz",
+  "rate": "-6%",
+  "src": "iraqi_friend_05.wav",
+  "f0": 190
+ },
+ "21": {
+  "pitch": "-40Hz",
+  "rate": "-25%",
+  "src": "iraqi_friend_06.wav",
+  "f0": 178
+ },
+ "22": {
+  "pitch": "-30Hz",
+  "rate": "-25%",
+  "src": "iraqi_friend_07.wav",
+  "f0": 203
+ },
+ "23": {
+  "pitch": "-40Hz",
+  "rate": "-20%",
+  "src": "iraqi_friend_08.wav",
+  "f0": 178
+ },
+ "24": {
+  "pitch": "-22Hz",
+  "rate": "-15%",
+  "src": "iraqi_friend_09.wav",
+  "f0": 211
+ },
+ "25": {
+  "pitch": "-22Hz",
+  "rate": "-7%",
+  "src": "iraqi_friend_10.wav",
+  "f0": 211
+ },
+ "26": {
+  "pitch": "-10Hz",
+  "rate": "-16%",
+  "src": "iraqi_friend_11.wav",
+  "f0": 222
+ },
+ "27": {
+  "pitch": "-40Hz",
+  "rate": "-23%",
+  "src": "iraqi_friend_12.wav",
+  "f0": 186
+ },
+ "28": {
+  "pitch": "-18Hz",
+  "rate": "-25%",
+  "src": "iraqi_friend_13.wav",
+  "f0": 214
+ },
+ "29": {
+  "pitch": "-40Hz",
+  "rate": "-22%",
+  "src": "iraqi_friend_14.wav",
+  "f0": 178
+ },
+ "30": {
+  "pitch": "-40Hz",
+  "rate": "+9%",
+  "src": "iraqi_friend_15.wav",
+  "f0": 189
+ }
+}
