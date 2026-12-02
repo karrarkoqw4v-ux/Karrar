@@ -29,8 +29,10 @@ PROXY = os.getenv("PROXY", "").strip() or None
 CA = os.getenv("CA_BUNDLE", "").strip() or None
 MAX_CHARS = 300
 COOLDOWN = 3.0          # ثواني بين طلب وآخر لكل مستخدم
-VOICE_AR = "ar-IQ-RanaNeural"      # صوت أنثوي عراقي
-VOICE_EN = "en-US-AriaNeural"      # صوت أنثوي للإنجليزية
+VOICE_AR = os.getenv("VOICE_AR", "ar-IQ-RanaNeural")      # صوت أنثوي عراقي
+VOICE_EN = os.getenv("VOICE_EN", "en-US-AvaMultilingualNeural")  # صوت أنثوي للإنجليزية
+RATE = os.getenv("VOICE_RATE", "-12%")     # أبطأ قليلاً = أنعم
+PITCH = os.getenv("VOICE_PITCH", "+6Hz")   # طبقة أنثوية أنعم
 SEM = asyncio.Semaphore(4)
 LAST: dict[int, float] = {}
 
@@ -79,7 +81,7 @@ def pick_voice(text: str) -> str:
 
 async def synth(text: str, out_ogg: Path) -> None:
     mp3 = out_ogg.with_suffix(".mp3")
-    await edge_tts.Communicate(text, pick_voice(text), proxy=PROXY).save(str(mp3))
+    await edge_tts.Communicate(text, pick_voice(text), rate=RATE, pitch=PITCH, proxy=PROXY).save(str(mp3))
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-c:a", "libopus", "-b:a", "32k",
         "-ar", "48000", "-ac", "1", str(out_ogg), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
