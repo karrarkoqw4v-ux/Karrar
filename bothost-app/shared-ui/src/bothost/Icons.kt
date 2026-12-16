@@ -13,16 +13,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class Ic { Dash, Folder, File, Gear, Play, Stop, Restart, Upload, Zip, Check, Warn, Close, Bolt, Edit, Save, Globe, Download,
-    Lock, User, Eye, Code, Terminal, Plus, Chip, Back, Search, Shield, Refresh, Info }
+    Lock, User, Eye, Code, Terminal, Plus, Chip, Back, ChevL, Search, Shield, Refresh, Info, Trash, Server, Wifi }
 
 @Composable
-fun Icon(ic: Ic, size: Dp = 22.dp, tint: Color = C.text, modifier: Modifier = Modifier) {
+fun Icon(ic: Ic, size: Dp = 22.dp, tint: Color = C.label, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) { draw(ic, tint) }
 }
 
 private fun DrawScope.draw(ic: Ic, c: Color) {
     val k = size.minDimension / 24f
-    val sw = 2f * k
+    val sw = 1.8f * k
     val st = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
     fun o(x: Float, y: Float) = Offset(x * k, y * k)
     fun line(a: Offset, b: Offset) = drawLine(c, a, b, strokeWidth = sw, cap = StrokeCap.Round)
@@ -63,6 +63,10 @@ private fun DrawScope.draw(ic: Ic, c: Color) {
         Ic.Chip -> { rr(6f, 6f, 12f, 12f, 2f); rr(9.5f, 9.5f, 5f, 5f, 1f, fill = true)
             for (i in 0 until 3) { val p = 8.5f + i * 3.5f; line(o(p, 2.5f), o(p, 6f)); line(o(p, 18f), o(p, 21.5f)); line(o(2.5f, p), o(6f, p)); line(o(18f, p), o(21.5f, p)) } }
         Ic.Back -> path(9f to 5f, 16f to 12f, 9f to 19f)
+        Ic.ChevL -> path(15f to 5f, 8f to 12f, 15f to 19f)
+        Ic.Trash -> { path(4f to 7f, 20f to 7f); path(9f to 7f, 9f to 4f, 15f to 4f, 15f to 7f); path(6f to 7f, 7f to 20f, 17f to 20f, 18f to 7f); line(o(10f, 11f), o(10f, 16f)); line(o(14f, 11f), o(14f, 16f)) }
+        Ic.Server -> { rr(3f, 4f, 18f, 7f, 2.5f); rr(3f, 13f, 18f, 7f, 2.5f); drawCircle(c, 1f * k, o(7f, 7.5f)); drawCircle(c, 1f * k, o(7f, 16.5f)) }
+        Ic.Wifi -> { drawArc(c, 215f, 110f, false, o(2f, 6f), Size(20f * k, 20f * k), style = st); drawArc(c, 220f, 100f, false, o(6f, 10f), Size(12f * k, 12f * k), style = st); drawCircle(c, 1.2f * k, o(12f, 18f)) }
         Ic.Search -> { drawCircle(c, 6.5f * k, o(10.5f, 10.5f), style = st); line(o(15.5f, 15.5f), o(20f, 20f)) }
         Ic.Shield -> { path(12f to 3f, 20f to 6f, 20f to 12f, 12f to 21f, 4f to 12f, 4f to 6f, close = true); path(8.5f to 12f, 11f to 14.5f, 15.5f to 9.5f) }
         Ic.Refresh -> { drawArc(c, 20f, 290f, false, o(4f, 4f), Size(16f * k, 16f * k), style = st); path(18f to 2.5f, 19.5f to 7.5f, 14.5f to 8f) }
