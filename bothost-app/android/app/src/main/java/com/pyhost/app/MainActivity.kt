@@ -45,9 +45,22 @@ class MainActivity : ComponentActivity() {
             override fun put(k: String, v: String) { sp.edit().putString(k, v).apply() }
         }, object : AppModel.Picker {
             override fun pick(zip: Boolean, onResult: (String, ByteArray) -> Unit) { onPicked = onResult; pick.launch(if (zip) "application/zip" else "*/*") }
-        })
+        }, { LocalApi.ensure(this); LocalApi() }, { runOnUiThread { onLocalReady() } })
         model.tryAutoLogin(); model.startPolling()
         setContent { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { PyHostApp(model) } }
+    }
+
+    private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    /** بعد الدخول: تشغيل الخدمة الدائمة + طلب الإشعارات + استثناء توفير البطارية */
+    private fun onLocalReady() {
+        if (!model.local) return
+        startForegroundService(android.content.Intent(this, BotService::class.java))
+        if (android.os.Build.VERSION.SDK_INT >= 33) askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) try {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {}
     }
 
     override fun onDestroy() { super.onDestroy(); model.stop() }

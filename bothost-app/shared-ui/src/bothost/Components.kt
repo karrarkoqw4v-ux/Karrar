@@ -179,7 +179,6 @@ fun TabBar(selected: Int, onSelect: (Int) -> Unit = {}) {
 @Composable
 fun Phone(tab: Int? = null, onTab: (Int) -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        StatusBar()
         Column(Modifier.weight(1f).fillMaxWidth(), content = content)
         if (tab != null) TabBar(tab, onTab)
     }

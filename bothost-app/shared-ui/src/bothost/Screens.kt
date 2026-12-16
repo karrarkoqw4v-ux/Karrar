@@ -47,7 +47,7 @@ fun FieldRow(label: String, value: String, onChange: (String) -> Unit = {}, plac
 
 // ───────────────────────── 1) تسجيل الدخول ─────────────────────────
 @Composable
-fun LoginScreen(server: String, user: String, pass: String, busy: Boolean, error: String?, onServer: (String) -> Unit = {}, onUser: (String) -> Unit = {},
+fun LoginScreen(user: String, pass: String, busy: Boolean, error: String?, onUser: (String) -> Unit = {},
                 onPass: (String) -> Unit = {}, onLogin: () -> Unit = {}) = Phone {
     Column(Modifier.fillMaxSize().padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.Center) {
@@ -59,12 +59,11 @@ fun LoginScreen(server: String, user: String, pass: String, busy: Boolean, error
         T("استضافة بوتات تيليجرام · بايثون", 15, color = C.label2)
         Spacer(Modifier.height(26.dp))
         Group {
-            FieldRow("الخادم", server, onServer, "https://…")
-            Hairline2(); FieldRow("المستخدم", user, onUser, "اسم المستخدم")
+            FieldRow("المستخدم", user, onUser, "اسم المستخدم")
             Hairline2(); FieldRow("كلمة السر", pass, onPass, "••••••••", password = true)
         }
         if (error != null) T(error, 14, color = C.red, modifier = Modifier.padding(horizontal = 32.dp, vertical = 10.dp))
-        else SectionFooter("أدخل رابط سيرفر PyHost الخاص بك وحسابك. كل ملفاتك وبياناتك محفوظة في حسابك.")
+        else SectionFooter("أول دخول ينشئ حسابك على هذا الهاتف. بوتاتك تعمل داخل الهاتف نفسه بدون سيرفر.")
         Spacer(Modifier.height(10.dp))
         FilledBtn(if (busy) "جارٍ الدخول…" else "تسجيل الدخول", Modifier.padding(horizontal = 16.dp).fillMaxWidth(), enabled = !busy, onClick = onLogin)
         Spacer(Modifier.weight(1f))
@@ -298,7 +297,7 @@ fun EditorScreen(file: String, back: String, text: String, dirty: Boolean, onTex
 // ───────────────────────── 6) الإعدادات ─────────────────────────
 @Composable
 fun SettingsScreen(user: String, server: String, version: String, upd: UpdateUi?, checking: Boolean, onCheck: () -> Unit = {}, onApply: () -> Unit = {}, onLang: () -> Unit = {},
-                   onLogout: () -> Unit = {}, onTab: (Int) -> Unit = {}, autoRestart: Boolean = true, autoStart: Boolean = true) = Phone(tab = 2, onTab = onTab) {
+                   onLogout: () -> Unit = {}, onTab: (Int) -> Unit = {}, onServer: () -> Unit = {}, autoRestart: Boolean = true, autoStart: Boolean = true) = Phone(tab = 2, onTab = onTab) {
     LargeTitle("الإعدادات")
     Column(Modifier.verticalScroll(rememberScrollStateX())) {
         Group {
@@ -306,7 +305,7 @@ fun SettingsScreen(user: String, server: String, version: String, upd: UpdateUi?
                 Box(Modifier.size(56.dp).clip(CircleShape).background(Brush.linearGradient(listOf(C.blue, C.indigo))), contentAlignment = Alignment.Center) { Ltr { T(user.take(1).uppercase(), 24, Bold) } }
                 Column(Modifier.weight(1f)) { Ltr { T(user, 20, Bold) }; T("كل الملفات والتشغيل محفوظة في حسابك", 13, color = C.label2) }
             }
-            Hairline(); Row_("الخادم", tile = Ic.Server to C.gray) { Ltr { T(server.removePrefix("https://").removePrefix("http://").take(26), 14, color = C.label2) } }
+            Hairline(); Row_("الخادم", tile = Ic.Server to C.gray, chevron = true, onClick = onServer) { Ltr { T(server.removePrefix("https://").removePrefix("http://").take(26), 14, color = C.label2) } }
         }
         SectionHeader("التحديثات عن بُعد")
         Group {
@@ -363,4 +362,17 @@ fun LangSheet(onClose: () -> Unit = {}) = BottomSheet(onClose) {
         Row_("العربية", sub = "من اليمين إلى اليسار", tile = Ic.Globe to C.blue) { Icon(Ic.Check, 20.dp, C.blue) }
         Hairline(); Row_("English", sub = "قريباً", tile = Ic.Globe to C.gray, titleColor = C.label3)
     }
+}
+
+@Composable
+fun ServerSheet(local: Boolean, url: String, user: String, pass: String, busy: Boolean, error: String?, onUrl: (String) -> Unit = {}, onUser: (String) -> Unit = {},
+                onPass: (String) -> Unit = {}, onConnect: () -> Unit = {}, onLocal: () -> Unit = {}, onClose: () -> Unit = {}) = BottomSheet(onClose) {
+    Row(verticalAlignment = Alignment.CenterVertically) { T("الخادم", 20, Bold, modifier = Modifier.weight(1f)); PlainBtn("إغلاق", onClick = onClose) }
+    Group(Modifier.padding(0.dp)) { Row_("هذا الهاتف", sub = "البوتات تعمل داخل الجوال بدون سيرفر", tile = Ic.Chip to C.green, onClick = onLocal) { if (local) Icon(Ic.Check, 20.dp, C.blue) } }
+    SectionFooter("أو اتصل بسيرفر PyHost خارجي (اختياري):")
+    Group(Modifier.padding(0.dp)) {
+        FieldRow("الرابط", url, onUrl, "https://…"); Hairline2(); FieldRow("المستخدم", user, onUser, "اسم المستخدم"); Hairline2(); FieldRow("كلمة السر", pass, onPass, "••••••••", password = true)
+    }
+    if (error != null) T(error, 13, color = C.red)
+    FilledBtn(if (busy) "جارٍ الاتصال…" else "اتصال بالسيرفر", Modifier.fillMaxWidth(), enabled = !busy && url.isNotBlank(), onClick = onConnect)
 }

@@ -10,11 +10,11 @@ import java.net.URLEncoder
 class ApiError(val code: Int, msg: String) : Exception(msg)
 
 /** عميل REST للسيرفر (HttpURLConnection فقط — يعمل على أندرويد وJVM) */
-class Api(base: String, var token: String = "") {
+open class Api(base: String, var token: String = "") {
     val base = base.trim().trimEnd('/').let { if (it.startsWith("http")) it else "http://$it" }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun call(method: String, path: String, body: ByteArray? = null, ctype: String = "application/json", timeout: Int = 20000): String {
+    open fun call(method: String, path: String, body: ByteArray? = null, ctype: String = "application/json", timeout: Int = 20000): String {
         val c = URL(base + path).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method; c.connectTimeout = 10000; c.readTimeout = timeout

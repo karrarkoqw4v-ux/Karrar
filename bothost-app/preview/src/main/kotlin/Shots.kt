@@ -47,7 +47,7 @@ fun main(args: Array<String>) {
     MonoFont = FontFamily(Font("fonts/RobotoMono-r.ttf", FontWeight.Normal), Font("fonts/RobotoMono-b.ttf", FontWeight.Bold))
     val dir = File(args[0]).also { it.mkdirs() }
     val b = sampleOv.bots
-    shot(dir, "01_login") { LoginScreen("https://host.example.com", "nnyl", "password", false, null) }
+    shot(dir, "01_login") { LoginScreen("nnyl", "password", false, null) }
     shot(dir, "02_control_panel") { PanelScreen(sampleOv) }
     shot(dir, "03_install_libraries") { ConsoleScreen(b[0].copy(state = "installing", steps = steps("done", "done", "run", "wait", "wait")), sampleLog.take(3)) }
     shot(dir, "04_bot_running") { ConsoleScreen(b[0], sampleLog.take(4)) }
@@ -56,7 +56,7 @@ fun main(args: Array<String>) {
     shot(dir, "06_files") { FilesScreen("sales-bot", "", files) }
     shot(dir, "07_upload_zip") { Box2 { FilesScreen("sales-bot", "", files); UploadSheet(0.62f, "جارٍ رفع bot.zip وفكّه…") } }
     shot(dir, "08_code_editor") { EditorScreen("main.py", "الملفات", sampleCode, true, toast = "تم الحفظ والتحديث المباشر بدون إيقاف البوت") }
-    shot(dir, "09_settings_updates") { SettingsScreen("nnyl", "https://host.example.com", "1.0.0", UpdateUi("1.0.0", "1.1.0", true, true, "تحسين سرعة الإقلاع"), false) }
-    shot(dir, "10_language") { Box2 { SettingsScreen("nnyl", "https://host.example.com", "1.0.0", null, false); LangSheet() } }
+    shot(dir, "09_settings_updates") { SettingsScreen("nnyl", "هذا الهاتف", "1.0.0", UpdateUi("1.0.0", "1.1.0", true, true, "تحسين سرعة الإقلاع"), false) }
+    shot(dir, "10_language") { Box2 { SettingsScreen("nnyl", "هذا الهاتف", "1.0.0", null, false); LangSheet() } }
 }
 
