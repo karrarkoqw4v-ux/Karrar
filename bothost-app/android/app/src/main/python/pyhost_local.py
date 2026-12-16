@@ -4,7 +4,7 @@ import asyncio, ctypes, io, json, os, re, shutil, sys, threading, time, tracebac
 
 VERSION = "1.0.0-local"
 HOME = None
-SKIP_TOKEN = False
+SKIP_TOKEN = False  # (غير مستخدم الآن: لا يُفحص التوكن قبل التثبيت)
 BOOT = time.time()
 _lock = threading.RLock()
 _rt = {}
@@ -342,13 +342,9 @@ def _pipeline(bid):
         try: compile(open(os.path.join(d, "main.py"), encoding="utf-8").read(), "main.py", "exec")
         except SyntaxError as e: return _fail(r, "files", f"SyntaxError: {e.msg} (سطر {e.lineno})", "صحّح الخطأ في الكود.")
         r.step("files", "done", "main.py موجود وسليم")
-        r.step("token", "run", "يتحقق من التوكن"); toks = find_tokens(bid)
-        if SKIP_TOKEN: r.step("token", "done", "تخطّي (اختبار)")
-        elif not toks: return _fail(r, "token", "لا يوجد توكن في الكود", "ضع توكن البوت في main.py أو ملف .env")
-        else:
-            ok, res = get_me(toks[0])
-            if not ok: return _fail(r, "token", res, "تأكد من التوكن من BotFather.")
-            r.user = res; r.step("token", "done", f"@{res}"); r.add("ok", f"✓ التوكن صحيح @{res}")
+        r.step("token", "run", "يبحث عن التوكن"); toks = find_tokens(bid)
+        r.step("token", "done", "تم العثور على توكن" if toks else "لا يوجد توكن ظاهر — يُكمل التثبيت")
+        r.add("info", "التوكن لا يُفحص قبل التثبيت؛ يتصل البوت بتيليجرام بعد التشغيل.")
         reqs = _requirements(bid)
         if reqs is None: r.step("libs", "done", "لا يوجد requirements.txt — تخطّي")
         else:
