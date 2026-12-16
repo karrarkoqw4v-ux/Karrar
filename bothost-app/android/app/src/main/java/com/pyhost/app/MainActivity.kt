@@ -1,0 +1,54 @@
+package com.pyhost.app
+
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.WindowCompat
+import bothost.*
+import kotlin.concurrent.thread
+
+class MainActivity : ComponentActivity() {
+    private var onPicked: ((String, ByteArray) -> Unit)? = null
+    private val pick = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val cb = onPicked ?: return@registerForActivityResult
+        if (uri == null) return@registerForActivityResult
+        thread {
+            val name = contentResolver.query(uri, null, null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null } ?: "file"
+            val data = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            cb(name, data)
+        }
+    }
+
+    private lateinit var model: AppModel
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        val sp = getSharedPreferences("pyhost", MODE_PRIVATE)
+        val am = assets
+        UiFont = FontFamily(Font("fonts/PyHost-r.ttf", am, FontWeight.Normal), Font("fonts/PyHost-b.ttf", am, FontWeight.Bold), Font("fonts/PyHost-b.ttf", am, FontWeight.SemiBold))
+        MonoFont = FontFamily(Font("fonts/RobotoMono-r.ttf", am, FontWeight.Normal), Font("fonts/RobotoMono-b.ttf", am, FontWeight.Bold))
+        model = AppModel(object : AppModel.KeyValue {
+            override fun get(k: String) = sp.getString(k, "") ?: ""
+            override fun put(k: String, v: String) { sp.edit().putString(k, v).apply() }
+        }, object : AppModel.Picker {
+            override fun pick(zip: Boolean, onResult: (String, ByteArray) -> Unit) { onPicked = onResult; pick.launch(if (zip) "application/zip" else "*/*") }
+        })
+        model.tryAutoLogin(); model.startPolling()
+        setContent { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { PyHostApp(model) } }
+    }
+
+    override fun onDestroy() { super.onDestroy(); model.stop() }
+}

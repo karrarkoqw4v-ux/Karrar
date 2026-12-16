@@ -2,6 +2,10 @@ package bothost
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -21,10 +25,21 @@ fun Ltr(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutD
 
 val Squircle = RoundedCornerShape(13.dp)
 
-// ───── أزرار iOS ─────
+// ───── أزرار زجاجية "مائية" (Liquid Glass) ─────
+/** سطح زجاجي: تدرّج شفاف + حافة لامعة + لمعة علوية */
+fun Modifier.glass(color: Color, strong: Boolean, shape: androidx.compose.ui.graphics.Shape = Squircle): Modifier = this
+    .clip(shape)
+    .background(Brush.verticalGradient(if (strong) listOf(color.copy(alpha = .95f), color.copy(alpha = .62f)) else listOf(color.copy(alpha = .30f), color.copy(alpha = .12f))))
+    .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (strong) .55f else .38f), Color.White.copy(alpha = .05f), color.copy(alpha = .35f))), shape)
+    .drawBehind {
+        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (strong) .30f else .16f), Color.Transparent), endY = size.height * .55f),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * .04f, 1.5f), size = androidx.compose.ui.geometry.Size(size.width * .92f, size.height * .5f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height * .3f))
+    }
+
 @Composable
 fun FilledBtn(text: String, modifier: Modifier = Modifier, color: Color = C.blue, fg: Color = Color.White, ic: Ic? = null, h: Dp = 50.dp, enabled: Boolean = true, onClick: () -> Unit = {}) {
-    Row(modifier.height(h).clip(Squircle).background(if (enabled) color else color.copy(alpha = .4f)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
+    Row(modifier.height(h).alpha(if (enabled) 1f else .45f).glass(color, true).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         if (ic != null) Icon(ic, 19.dp, fg)
         T(text, 17, Semi, fg)
@@ -33,7 +48,7 @@ fun FilledBtn(text: String, modifier: Modifier = Modifier, color: Color = C.blue
 
 @Composable
 fun TintedBtn(text: String, modifier: Modifier = Modifier, color: Color = C.blue, ic: Ic? = null, h: Dp = 44.dp, onClick: () -> Unit = {}) {
-    Row(modifier.height(h).clip(Squircle).background(color.copy(alpha = .16f)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    Row(modifier.height(h).glass(color, false).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
         if (ic != null) Icon(ic, 18.dp, color)
         T(text, 15, Semi, color)
@@ -205,3 +220,6 @@ fun Console(lines: List<LogLineUi>, modifier: Modifier = Modifier, title: String
         }
     }
 }
+
+@Composable
+fun Box2(content: @Composable () -> Unit) = androidx.compose.foundation.layout.Box { content() }

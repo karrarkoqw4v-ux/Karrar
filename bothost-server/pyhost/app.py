@@ -187,22 +187,6 @@ async def auto_fix(bid: str, _: str = Depends(need_user)):
     return {"ok": True, "fix": fx}
 
 
-@app.post("/api/bots/{bid}/{action}")
-async def control(bid: str, action: str, _: str = Depends(need_user)):
-    bot_or_404(bid)
-    if action == "start":
-        runner.start(bid)
-    elif action == "stop":
-        await runner.stop(bid)
-    elif action == "restart":
-        await runner.restart(bid)
-    elif action == "hotupdate":
-        runner.hotupdate(bid)
-    else:
-        raise HTTPException(404, "إجراء غير معروف")
-    return {"ok": True}
-
-
 @app.get("/api/bots/{bid}/logs")
 def get_logs(bid: str, since: int = 0, _: str = Depends(need_user)):
     bot_or_404(bid)
@@ -274,6 +258,22 @@ def _manifest() -> dict:
 def _newer(a: str, b: str) -> bool:
     f = lambda v: tuple(int(x) for x in re.findall(r"\d+", v)[:3])  # noqa: E731
     return f(a) > f(b)
+
+
+@app.post("/api/bots/{bid}/{action}")
+async def control(bid: str, action: str, _: str = Depends(need_user)):
+    bot_or_404(bid)
+    if action == "start":
+        runner.start(bid)
+    elif action == "stop":
+        await runner.stop(bid)
+    elif action == "restart":
+        await runner.restart(bid)
+    elif action == "hotupdate":
+        runner.hotupdate(bid)
+    else:
+        raise HTTPException(404, "إجراء غير معروف")
+    return {"ok": True}
 
 
 @app.get("/api/update/check")

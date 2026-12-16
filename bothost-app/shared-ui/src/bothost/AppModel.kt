@@ -1,0 +1,134 @@
+package bothost
+
+import androidx.compose.runtime.*
+import kotlin.concurrent.thread
+
+/** حالة التطبيق: تُحدَّث من خيوط خلفية وتُقرأ من الواجهة. نفس الكود على أندرويد والـJVM. */
+class AppModel(val store: KeyValue, val picker: Picker) {
+    interface KeyValue { fun get(k: String): String; fun put(k: String, v: String) }
+    interface Picker { fun pick(zip: Boolean, onResult: (name: String, data: ByteArray) -> Unit) }
+
+    var screen by mutableStateOf("login")          // login | panel | console | files | editor | settings
+    var tab by mutableStateOf(1)
+    var server by mutableStateOf(store.get("server"))
+    var user by mutableStateOf(store.get("user"))
+    var pass by mutableStateOf("")
+    var busy by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var ov by mutableStateOf<OverviewUi?>(null)
+    var cur by mutableStateOf<BotUi?>(null)
+    var lines by mutableStateOf<List<LogLineUi>>(emptyList())
+    var path by mutableStateOf("")
+    var items by mutableStateOf<List<FileUi>>(emptyList())
+    var editFile by mutableStateOf("")
+    var text by mutableStateOf("")
+    var dirty by mutableStateOf(false)
+    var toast by mutableStateOf<String?>(null)
+    var sheet by mutableStateOf<String?>(null)     // upload | newbot | lang
+    var newName by mutableStateOf("")
+    var progress by mutableStateOf<Float?>(null)
+    var progressText by mutableStateOf("")
+    var upd by mutableStateOf<UpdateUi?>(null)
+    var checking by mutableStateOf(false)
+
+    private var api: Api? = null
+    @Volatile private var alive = true
+    private var since = 0L
+
+    private fun bg(f: () -> Unit) = thread(isDaemon = true) { try { f() } catch (e: Exception) { toast = e.message ?: "خطأ" } }
+
+    fun tryAutoLogin() {
+        val t = store.get("token"); if (t.isEmpty() || server.isEmpty()) return
+        api = Api(server, t); busy = true
+        bg { try { ov = api!!.overview(); screen = "panel" } catch (e: Exception) { api = null } finally { busy = false } }
+    }
+
+    fun login() {
+        busy = true; error = null
+        bg {
+            try {
+                val a = Api(server, ""); val t = a.login(user.trim(), pass); api = a
+                store.put("server", a.base); store.put("user", user.trim()); store.put("token", t); server = a.base; pass = ""
+                ov = a.overview(); screen = "panel"; tab = 1
+            } catch (e: ApiError) { error = e.message } catch (e: Exception) { error = "تعذّر الاتصال بالسيرفر — تحقق من الرابط" }
+            finally { busy = false }
+        }
+    }
+
+    fun logout() { store.put("token", ""); api = null; ov = null; screen = "login" }
+
+    fun startPolling() = thread(isDaemon = true) {
+        while (alive) {
+            try {
+                val a = api
+                if (a != null && screen != "login") {
+                    ov = a.overview()
+                    val b = cur
+                    if (b != null && screen == "console") {
+                        val (ls, nx, snap) = a.logs(b.id, b.name, since)
+                        if (nx < since) lines = emptyList()
+                        since = nx; if (ls.isNotEmpty()) lines = (lines + ls).takeLast(300); cur = snap
+                    }
+                }
+            } catch (e: ApiError) { if (e.code == 401) { logout() } } catch (_: Exception) {}
+            Thread.sleep(1200)
+        }
+    }
+    fun stop() { alive = false }
+
+    fun nav(t: Int) { tab = t; screen = when (t) { 0 -> "files"; 1 -> "panel"; else -> "settings" }; if (t == 0) loadFiles() }
+    fun openBot(id: String) { cur = ov?.bots?.firstOrNull { it.id == id }; lines = emptyList(); since = 0; screen = "console" }
+    fun action(a: String) { val b = cur ?: return; bg { api!!.action(b.id, if (a == "fix") "fix" else a) } }
+
+    fun loadFiles() { val b = cur ?: ov?.bots?.firstOrNull() ?: return; if (cur == null) cur = b; bg { items = api!!.files(b.id, path) } }
+    fun openFile(f: FileUi) {
+        val b = cur ?: return
+        if (f.dir) { path = (if (path.isEmpty()) "" else "$path/") + f.name; loadFiles(); return }
+        val p = (if (path.isEmpty()) "" else "$path/") + f.name
+        bg { text = api!!.readFile(b.id, p); editFile = p; dirty = false; toast = null; screen = "editor" }
+    }
+    fun up() { path = path.substringBeforeLast('/', ""); loadFiles() }
+    fun edit(t: String) { text = t; dirty = true }
+    fun save(hot: Boolean) {
+        val b = cur ?: return
+        bg { api!!.writeFile(b.id, editFile, text, hot); dirty = false; toast = if (hot) "تم الحفظ والتحديث المباشر بدون إيقاف البوت" else "تم الحفظ" }
+    }
+    fun closeEditor() { screen = "files"; loadFiles() }
+
+    fun createBot() {
+        val n = newName.trim(); if (n.isEmpty()) return
+        bg { val b = api!!.createBot(n); cur = b; newName = ""; sheet = null; ov = api!!.overview() }
+    }
+    fun upload(zip: Boolean) {
+        val b = cur ?: ov?.bots?.firstOrNull() ?: return; cur = b
+        picker.pick(zip) { name, data ->
+            progress = .3f; progressText = if (zip) "جارٍ رفع $name وفكّه…" else "جارٍ رفع $name…"
+            bg { try { api!!.upload(b.id, path, name, data, zip && name.endsWith(".zip")); progress = 1f; loadFiles(); toast = "تم الرفع" } finally { Thread.sleep(600); progress = null; sheet = null } }
+        }
+    }
+    fun mkdir(n: String) { val b = cur ?: return; bg { api!!.mkdir(b.id, (if (path.isEmpty()) "" else "$path/") + n); loadFiles() } }
+    fun checkUpdate() { checking = true; bg { try { upd = api!!.updateCheck() } finally { checking = false } } }
+    fun applyUpdate() { bg { api!!.updateApply(); toast = "تم تحديث السيرفر وسيُعاد تشغيله" } }
+}
+
+@Composable
+fun PyHostApp(m: AppModel) {
+    val ov = m.ov
+    val b = m.cur
+    Box2 {
+        when (m.screen) {
+            "login" -> LoginScreen(m.server, m.user, m.pass, m.busy, m.error, { m.server = it }, { m.user = it }, { m.pass = it }, m::login)
+            "panel" -> if (ov != null) PanelScreen(ov, m::openBot, { m.sheet = "newbot" }, m::nav)
+            "console" -> if (b != null) ConsoleScreen(b, m.lines, { m.screen = "panel" }, m::action)
+            "files" -> FilesScreen(b?.name ?: "—", m.path, m.items, { m.screen = "panel"; m.tab = 1 }, m::openFile, m::up, { m.sheet = "upload" }, { m.sheet = "upload" }, { m.sheet = "mk" }, {}, m::nav)
+            "editor" -> EditorScreen(m.editFile.substringAfterLast('/'), "الملفات", m.text, m.dirty, m::edit, m::closeEditor, { m.save(false) }, { m.save(true) }, m.toast)
+            "settings" -> SettingsScreen(m.user, m.server, ov?.server?.version ?: "—", m.upd, m.checking, m::checkUpdate, m::applyUpdate, { m.sheet = "lang" }, m::logout, m::nav)
+        }
+        when (m.sheet) {
+            "upload" -> UploadSheet(m.progress, m.progressText, { m.upload(false) }, { m.upload(true) }, { m.sheet = null })
+            "newbot" -> NewBotSheet(m.newName, { m.newName = it }, m::createBot, { m.sheet = null })
+            "mk" -> NewBotSheet(m.newName, { m.newName = it }, { m.mkdir(m.newName.trim()); m.newName = ""; m.sheet = null }, { m.sheet = null })
+            "lang" -> LangSheet { m.sheet = null }
+        }
+    }
+}

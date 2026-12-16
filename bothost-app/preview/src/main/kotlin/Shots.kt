@@ -60,5 +60,3 @@ fun main(args: Array<String>) {
     shot(dir, "10_language") { Box2 { SettingsScreen("nnyl", "https://host.example.com", "1.0.0", null, false); LangSheet() } }
 }
 
-@Composable
-fun Box2(content: @Composable () -> Unit) = androidx.compose.foundation.layout.Box { content() }
