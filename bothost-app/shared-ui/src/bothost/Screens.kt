@@ -297,7 +297,7 @@ fun EditorScreen(file: String, back: String, text: String, dirty: Boolean, onTex
 // ───────────────────────── 6) الإعدادات ─────────────────────────
 @Composable
 fun SettingsScreen(user: String, server: String, version: String, upd: UpdateUi?, checking: Boolean, onCheck: () -> Unit = {}, onApply: () -> Unit = {}, onLang: () -> Unit = {},
-                   onLogout: () -> Unit = {}, onTab: (Int) -> Unit = {}, onServer: () -> Unit = {}, autoRestart: Boolean = true, autoStart: Boolean = true) = Phone(tab = 2, onTab = onTab) {
+                   onLogout: () -> Unit = {}, onTab: (Int) -> Unit = {}, onServer: () -> Unit = {}, proxy: String = "", onProxy: () -> Unit = {}, autoRestart: Boolean = true, autoStart: Boolean = true) = Phone(tab = 2, onTab = onTab) {
     LargeTitle("الإعدادات")
     Column(Modifier.verticalScroll(rememberScrollStateX())) {
         Group {
@@ -321,6 +321,7 @@ fun SettingsScreen(user: String, server: String, version: String, upd: UpdateUi?
         Group {
             Row_("إعادة التشغيل التلقائي", sub = "يعيد البوت خلال ثوانٍ عند الانهيار", tile = Ic.Restart to C.orange) { IosSwitch(autoRestart) }
             Hairline(); Row_("تشغيل البوتات مع السيرفر", sub = "بعد أي إعادة إقلاع", tile = Ic.Bolt to C.yellow) { IosSwitch(autoStart) }
+            Hairline(); Row_("وكيل الاتصال (Proxy)", sub = if (proxy.isEmpty()) "غير مفعّل — لحجب تيليجرام" else "مفعّل", onClick = onProxy, chevron = true, tile = Ic.Wifi to C.teal)
             Hairline(); Row_("تثبيت المكاتب الدقيق", sub = "فحص حقيقي لـ requirements.txt", tile = Ic.Shield to C.green) { IosSwitch(true) }
         }
         SectionHeader("عام")
@@ -375,4 +376,12 @@ fun ServerSheet(local: Boolean, url: String, user: String, pass: String, busy: B
     }
     if (error != null) T(error, 13, color = C.red)
     FilledBtn(if (busy) "جارٍ الاتصال…" else "اتصال بالسيرفر", Modifier.fillMaxWidth(), enabled = !busy && url.isNotBlank(), onClick = onConnect)
+}
+
+@Composable
+fun ProxySheet(value: String, onValue: (String) -> Unit = {}, onSave: () -> Unit = {}, onClose: () -> Unit = {}) = BottomSheet(onClose) {
+    Row(verticalAlignment = Alignment.CenterVertically) { T("وكيل الاتصال", 20, Bold, modifier = Modifier.weight(1f)); PlainBtn("إغلاق", onClick = onClose) }
+    T("إذا كان تيليجرام محجوباً على شبكتك (يظهر Network is unreachable)، ضع وكيل SOCKS5 أو HTTP هنا ليستخدمه البوت. اتركه فارغاً لتعطيله.", 13, color = C.label2, lineHeight = 19)
+    Group(Modifier.padding(0.dp)) { FieldRow("الوكيل", value, onValue, "socks5://host:1080") }
+    FilledBtn("حفظ", Modifier.fillMaxWidth(), onClick = onSave)
 }

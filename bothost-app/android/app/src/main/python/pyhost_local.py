@@ -156,12 +156,41 @@ class _Router(io.TextIOBase):
             elif re.search(r"\bWARNING\b", ln): k = "warn"
             elif re.search(r"\b(ERROR|CRITICAL)\b|Traceback|Error:", ln): k = "err"
             r.add(k, ln)
+            if not getattr(r, "diagged", False) and re.search(r"Errno 101|Network is unreachable|Max retries exceeded|ConnectionError", ln):
+                r.diagged = True; threading.Thread(target=diag, args=(r,), daemon=True).start()
         return len(s)
     def flush(self): pass
 
 
+def diag(r):
+    """فحص الشبكة من داخل الهاتف ويكتب النتيجة في سجل البوت"""
+    import socket
+    res = {}
+    r.add("warn", "— فحص الشبكة من داخل الهاتف —")
+    for host in ("api.telegram.org", "pypi.org", "www.google.com"):
+        try: infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        except Exception as e: r.add("err", f"{host}: فشل DNS ({e})"); res[host] = False; continue
+        ok = False
+        for fam, _, _, _, addr in infos[:4]:
+            try:
+                c = socket.socket(fam, socket.SOCK_STREAM); c.settimeout(5); c.connect(addr[:2]); c.close(); ok = True
+                r.add("ok", f"{host} ← {addr[0]} متصل ✓"); break
+            except Exception as e: r.add("err", f"{host} ← {addr[0]}: {e}")
+        res[host] = ok
+    if not res.get("api.telegram.org") and (res.get("pypi.org") or res.get("www.google.com")):
+        r.add("warn", "الإنترنت يعمل لكن تيليجرام لا يصل من هذه الشبكة (محجوب غالباً). الحل: شغّل VPN يشمل كل التطبيقات، أو ضع وكيلاً (Proxy) في الإعدادات ← وكيل الاتصال.")
+    elif not any(res.values()):
+        r.add("warn", "لا يوجد اتصال بالإنترنت من التطبيق. تأكد من الواي فاي/البيانات وأن التطبيق غير مقيّد في الخلفية.")
+
+
 def _install_hooks():
     if isinstance(sys.stdout, _Router): return
+    import socket
+    _gai = socket.getaddrinfo
+    def _v4_first(*a, **k):
+        out = _gai(*a, **k)
+        return sorted(out, key=lambda x: 0 if x[0] == socket.AF_INET else 1)
+    socket.getaddrinfo = _v4_first
     sys.stdout = _Router(sys.stdout, "info"); sys.stderr = _Router(sys.stderr, "info")
     try:  # لا إشارات خارج الخيط الرئيسي
         import asyncio.unix_events as ue
@@ -294,6 +323,10 @@ def _run_main(bid, gen):
         for p in (_libs(bid), d):
             if p in sys.path: sys.path.remove(p)
             sys.path.insert(0, p)
+        px = _kv("proxy", "").strip()
+        if px:
+            for k in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"): os.environ[k] = px
+            r.add("info", f"وكيل الاتصال مفعّل: {px.split('@')[-1]}")
         envf = os.path.join(d, ".env")
         if os.path.isfile(envf):
             for ln in open(envf, encoding="utf-8", errors="ignore"):
@@ -323,7 +356,7 @@ def start(bid):
     r = rt(bid)
     if r.busy: return
     _install_hooks()
-    r.busy = True; r.state = "installing"; r.err = r.hint = ""; r.fix = None; r.reset()
+    r.busy = True; r.state = "installing"; r.err = r.hint = ""; r.fix = None; r.reset(); r.diagged = False
     _set_desired(bid, 1)
     threading.Thread(target=_pipeline, args=(bid,), daemon=True).start()
 
@@ -346,6 +379,7 @@ def _pipeline(bid):
         r.step("token", "done", "تم العثور على توكن" if toks else "لا يوجد توكن ظاهر — يُكمل التثبيت")
         r.add("info", "التوكن لا يُفحص قبل التثبيت؛ يتصل البوت بتيليجرام بعد التشغيل.")
         reqs = _requirements(bid)
+        if _kv("proxy", "").lower().startswith("socks") and reqs is not None and not any("pysocks" in q.lower() for q in reqs): reqs = reqs + ["PySocks"]
         if reqs is None: r.step("libs", "done", "لا يوجد requirements.txt — تخطّي")
         else:
             libs = _libs(bid); os.makedirs(libs, exist_ok=True); r.lib = [0, len(reqs)]; done = set()
@@ -455,6 +489,9 @@ def handle(method, path, body=b""):
         ok = lambda o: (200, json.dumps(o, ensure_ascii=False))
         if u.path == "/api/overview":
             return ok({"server": stats(), "bots": [{"id": i, "name": b["name"], **snapshot(i)} for i, b in _bots().items()]})
+        if u.path == "/api/proxy":
+            if method == "PUT": v = str(j().get("proxy", "")).strip(); _kv_set("proxy", v); return ok({"ok": True, "proxy": v})
+            return ok({"proxy": _kv("proxy", "")})
         if u.path == "/api/update/check": return ok({"current": VERSION, "available": False, "configured": False})
         if u.path == "/api/bots" and method == "POST":
             n = str(j().get("name", "")).strip()

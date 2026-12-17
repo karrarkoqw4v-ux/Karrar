@@ -80,4 +80,6 @@ open class Api(base: String, var token: String = "") {
 
     fun updateCheck(): UpdateUi { val o = JSONObject(call("GET", "/api/update/check")); return UpdateUi(o.optString("current"), o.optString("latest").ifEmpty { null }, o.optBoolean("available"), o.optBoolean("configured"), o.optString("notes")) }
     fun updateApply() { json("POST", "/api/update/apply") }
+    fun getProxy(): String = JSONObject(call("GET", "/api/proxy")).optString("proxy")
+    fun setProxy(v: String) { json("PUT", "/api/proxy", JSONObject().put("proxy", v)) }
 }

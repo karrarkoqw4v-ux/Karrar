@@ -33,6 +33,8 @@ class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() ->
     var progressText by mutableStateOf("")
     var upd by mutableStateOf<UpdateUi?>(null)
     var checking by mutableStateOf(false)
+    var proxy by mutableStateOf("")
+    var proxyEdit by mutableStateOf("")
 
     private var api: Api? = null
     @Volatile private var alive = true
@@ -52,7 +54,7 @@ class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() ->
         bg { try { ov = api!!.overview(); screen = "panel"; onReady() } catch (e: Exception) { api = null } finally { busy = false } }
     }
 
-    private fun enterLocal() { api = localFactory!!(); local = true; store.put("mode", "local"); ov = api!!.overview(); screen = "panel"; tab = 1; onReady() }
+    private fun enterLocal() { api = localFactory!!(); local = true; store.put("mode", "local"); ov = api!!.overview(); screen = "panel"; tab = 1; try { proxy = api!!.getProxy() } catch (_: Exception) {}; onReady() }
 
     fun login() {
         busy = true; error = null
@@ -139,6 +141,8 @@ class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() ->
         }
     }
     fun mkdir(n: String) { val b = cur ?: return; bg { api!!.mkdir(b.id, (if (path.isEmpty()) "" else "$path/") + n); loadFiles() } }
+    fun openProxy() { proxyEdit = proxy; sheet = "proxy" }
+    fun saveProxy() { val v = proxyEdit.trim(); bg { api!!.setProxy(v); proxy = v; sheet = null; toast = "تم حفظ الوكيل — أعد تشغيل البوت" } }
     fun checkUpdate() { checking = true; bg { try { upd = api!!.updateCheck() } finally { checking = false } } }
     fun applyUpdate() { bg { api!!.updateApply(); toast = "تم تحديث السيرفر وسيُعاد تشغيله" } }
 }
@@ -154,12 +158,13 @@ fun PyHostApp(m: AppModel) {
             "console" -> if (b != null) ConsoleScreen(b, m.lines, { m.screen = "panel" }, m::action)
             "files" -> FilesScreen(b?.name ?: "—", m.path, m.items, { m.screen = "panel"; m.tab = 1 }, m::openFile, m::up, { m.sheet = "upload" }, { m.sheet = "upload" }, { m.sheet = "mk" }, {}, m::nav)
             "editor" -> EditorScreen(m.editFile.substringAfterLast('/'), "الملفات", m.text, m.dirty, m::edit, m::closeEditor, { m.save(false) }, { m.save(true) }, m.toast)
-            "settings" -> SettingsScreen(m.user, if (m.local) "هذا الهاتف" else m.server, ov?.server?.version ?: "—", m.upd, m.checking, m::checkUpdate, m::applyUpdate, { m.sheet = "lang" }, m::logout, m::nav, { m.sheet = "server" })
+            "settings" -> SettingsScreen(m.user, if (m.local) "هذا الهاتف" else m.server, ov?.server?.version ?: "—", m.upd, m.checking, m::checkUpdate, m::applyUpdate, { m.sheet = "lang" }, m::logout, m::nav, { m.sheet = "server" }, m.proxy, m::openProxy)
         }
         when (m.sheet) {
             "upload" -> UploadSheet(m.progress, m.progressText, { m.upload(false) }, { m.upload(true) }, { m.sheet = null })
             "newbot" -> NewBotSheet(m.newName, { m.newName = it }, m::createBot, { m.sheet = null })
             "mk" -> NewBotSheet(m.newName, { m.newName = it }, { m.mkdir(m.newName.trim()); m.newName = ""; m.sheet = null }, { m.sheet = null })
+            "proxy" -> ProxySheet(m.proxyEdit, { m.proxyEdit = it }, m::saveProxy) { m.sheet = null }
             "lang" -> LangSheet { m.sheet = null }
             "server" -> ServerSheet(m.local, m.srvUrl, m.srvUser, m.srvPass, m.srvBusy, m.srvError, { m.srvUrl = it }, { m.srvUser = it }, { m.srvPass = it }, m::connectRemote, m::useLocal) { m.sheet = null }
         }
