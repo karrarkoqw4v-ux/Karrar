@@ -1,10 +1,14 @@
 package bothost
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import kotlin.concurrent.thread
 
 /** حالة التطبيق: تُحدَّث من خيوط خلفية وتُقرأ من الواجهة. نفس الكود على أندرويد والـJVM. */
-class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() -> Api)? = null, val onReady: () -> Unit = {}) {
+class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() -> Api)? = null, val onReady: () -> Unit = {}, val appUpdater: AppUpdater? = null) {
+    interface AppUpdater { fun check(): UpdateUi; fun install(u: UpdateUi, progress: (String) -> Unit) }
     interface KeyValue { fun get(k: String): String; fun put(k: String, v: String) }
     interface Picker { fun pick(zip: Boolean, onResult: (name: String, data: ByteArray) -> Unit) }
 
@@ -40,7 +44,19 @@ class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() ->
     @Volatile private var alive = true
     private var since = 0L
 
-    private fun bg(f: () -> Unit) = thread(isDaemon = true) { try { f() } catch (e: Exception) { toast = e.message ?: "خطأ" } }
+    private fun bg(f: () -> Unit) = thread(isDaemon = true) { try { f() } catch (e: Throwable) { toast = if (e is OutOfMemoryError) "الملف كبير جداً" else (e.message ?: "خطأ غير متوقع") } }
+    var delTarget by mutableStateOf<FileUi?>(null)
+
+    /** زر الرجوع في أندرويد */
+    fun canBack() = sheet != null || screen in listOf("console", "editor") || (screen == "files" && path.isNotEmpty())
+    fun back() {
+        when {
+            sheet != null -> sheet = null
+            screen == "editor" -> closeEditor()
+            screen == "console" -> { screen = "panel"; tab = 1 }
+            screen == "files" && path.isNotEmpty() -> up()
+        }
+    }
 
     private fun hash(p: String, salt: ByteArray): String {
         val k = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(javax.crypto.spec.PBEKeySpec(p.toCharArray(), salt, 60000, 256))
@@ -112,9 +128,15 @@ class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() ->
 
     fun nav(t: Int) { tab = t; screen = when (t) { 0 -> "files"; 1 -> "panel"; else -> "settings" }; if (t == 0) loadFiles() }
     fun openBot(id: String) { cur = ov?.bots?.firstOrNull { it.id == id }; lines = emptyList(); since = 0; screen = "console" }
-    fun action(a: String) { val b = cur ?: return; bg { api!!.action(b.id, if (a == "fix") "fix" else a) } }
+    fun action(a: String) {
+        val b = cur ?: return
+        cur = b.copy(state = if (a == "stop") "stopped" else "installing", error = "")   // رد فعل فوري
+        bg { api!!.action(b.id, a) }
+    }
 
-    fun loadFiles() { val b = cur ?: ov?.bots?.firstOrNull() ?: return; if (cur == null) cur = b; bg { items = api!!.files(b.id, path) } }
+    fun loadFiles() { val b = cur ?: ov?.bots?.firstOrNull() ?: run { toast = "أنشئ بوتاً أولاً من لوحة التحكم (+)"; return }; if (cur == null) cur = b; bg { items = api!!.files(b.id, path) } }
+    fun newFile(n: String) { val b = cur ?: return; val name = n.trim(); if (name.isEmpty()) return; bg { api!!.writeFile(b.id, (if (path.isEmpty()) "" else "$path/") + name, "", false); loadFiles(); toast = "تم إنشاء $name" } }
+    fun deleteFile() { val b = cur ?: return; val f = delTarget ?: return; delTarget = null; bg { api!!.deleteFile(b.id, (if (path.isEmpty()) "" else "$path/") + f.name); loadFiles() } }
     fun openFile(f: FileUi) {
         val b = cur ?: return
         if (f.dir) { path = (if (path.isEmpty()) "" else "$path/") + f.name; loadFiles(); return }
@@ -143,8 +165,11 @@ class AppModel(val store: KeyValue, val picker: Picker, val localFactory: (() ->
     fun mkdir(n: String) { val b = cur ?: return; bg { api!!.mkdir(b.id, (if (path.isEmpty()) "" else "$path/") + n); loadFiles() } }
     fun openProxy() { proxyEdit = proxy; sheet = "proxy" }
     fun saveProxy() { val v = proxyEdit.trim(); bg { api!!.setProxy(v); proxy = v; sheet = null; toast = "تم حفظ الوكيل — أعد تشغيل البوت" } }
-    fun checkUpdate() { checking = true; bg { try { upd = api!!.updateCheck() } finally { checking = false } } }
-    fun applyUpdate() { bg { api!!.updateApply(); toast = "تم تحديث السيرفر وسيُعاد تشغيله" } }
+    fun checkUpdate() { checking = true; bg { try { upd = appUpdater?.check() ?: api!!.updateCheck() } finally { checking = false } } }
+    fun applyUpdate() {
+        val u = upd ?: return
+        bg { if (appUpdater != null) appUpdater.install(u) { toast = it } else { api!!.updateApply(); toast = "تم تحديث السيرفر وسيُعاد تشغيله" } }
+    }
 }
 
 @Composable
@@ -156,13 +181,21 @@ fun PyHostApp(m: AppModel) {
             "login" -> LoginScreen(m.user, m.pass, m.busy, m.error, { m.user = it }, { m.pass = it }, m::login)
             "panel" -> if (ov != null) PanelScreen(ov, m::openBot, { m.sheet = "newbot" }, m::nav)
             "console" -> if (b != null) ConsoleScreen(b, m.lines, { m.screen = "panel" }, m::action)
-            "files" -> FilesScreen(b?.name ?: "—", m.path, m.items, { m.screen = "panel"; m.tab = 1 }, m::openFile, m::up, { m.sheet = "upload" }, { m.sheet = "upload" }, { m.sheet = "mk" }, {}, m::nav)
+            "files" -> FilesScreen(b?.name ?: "—", m.path, m.items, { m.screen = "panel"; m.tab = 1 }, m::openFile, m::up, { m.sheet = "upload" }, { m.sheet = "upload" }, { m.sheet = "mk" }, { m.delTarget = it }, { m.sheet = "nf" }, m::nav)
             "editor" -> EditorScreen(m.editFile.substringAfterLast('/'), "الملفات", m.text, m.dirty, m::edit, m::closeEditor, { m.save(false) }, { m.save(true) }, m.toast)
             "settings" -> SettingsScreen(m.user, if (m.local) "هذا الهاتف" else m.server, ov?.server?.version ?: "—", m.upd, m.checking, m::checkUpdate, m::applyUpdate, { m.sheet = "lang" }, m::logout, m::nav, { m.sheet = "server" }, m.proxy, m::openProxy)
+        }
+        val dt = m.delTarget
+        if (dt != null) DeleteSheet(dt.name, m::deleteFile) { m.delTarget = null }
+        val tt = m.toast
+        if (tt != null && m.screen != "editor") {
+            androidx.compose.runtime.LaunchedEffect(tt) { kotlinx.coroutines.delay(3500); if (m.toast == tt) m.toast = null }
+            Toast(tt, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 28.dp))
         }
         when (m.sheet) {
             "upload" -> UploadSheet(m.progress, m.progressText, { m.upload(false) }, { m.upload(true) }, { m.sheet = null })
             "newbot" -> NewBotSheet(m.newName, { m.newName = it }, m::createBot, { m.sheet = null })
+            "nf" -> NewBotSheet(m.newName, { m.newName = it }, { m.newFile(m.newName); m.newName = ""; m.sheet = null }, { m.sheet = null }, "ملف جديد", "الاسم", "main.py")
             "mk" -> NewBotSheet(m.newName, { m.newName = it }, { m.mkdir(m.newName.trim()); m.newName = ""; m.sheet = null }, { m.sheet = null })
             "proxy" -> ProxySheet(m.proxyEdit, { m.proxyEdit = it }, m::saveProxy) { m.sheet = null }
             "lang" -> LangSheet { m.sheet = null }

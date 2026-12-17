@@ -512,7 +512,7 @@ def handle(method, path, body=b""):
             if tail == "file" and method == "GET":
                 p = safe(bid, q["path"])
                 if not os.path.isfile(p): raise FileError("الملف غير موجود")
-                if os.path.getsize(p) > 1_000_000: raise FileError("الملف كبير جداً للتحرير")
+                if os.path.getsize(p) > 300_000: raise FileError("الملف كبير جداً للتحرير هنا (أكثر من 300KB)")
                 return ok({"path": q["path"], "content": open(p, encoding="utf-8", errors="replace").read()})
             if tail == "file" and method == "PUT":
                 b = j(); p = safe(bid, str(b["path"]))

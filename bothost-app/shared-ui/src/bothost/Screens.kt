@@ -101,7 +101,7 @@ fun eventText(e: EventUi?): String = when (e?.kind) {
 
 @Composable
 fun PanelScreen(ov: OverviewUi, onBot: (String) -> Unit = {}, onNew: () -> Unit = {}, onTab: (Int) -> Unit = {}) = Phone(tab = 1, onTab = onTab) {
-    LargeTitle("لوحة التحكم") { IconTile(Ic.Plus, C.blue, 32.dp).let { Box(Modifier.clickable(onClick = onNew)) { it } } }
+    LargeTitle("لوحة التحكم") { IconTile(Ic.Plus, C.blue, 32.dp).let { Box(Modifier.tap(onClick = onNew)) { it } } }
     Column(Modifier.verticalScroll(rememberScrollStateX())) {
         val s = ov.server
         val bad = s.outages > 0
@@ -211,13 +211,14 @@ fun ConsoleScreen(bot: BotUi, lines: List<LogLineUi>, onBack: () -> Unit = {}, o
 // ───────────────────────── 4) الملفات ─────────────────────────
 @Composable
 fun FilesScreen(botName: String, path: String, items: List<FileUi>, onBot: () -> Unit = {}, onOpen: (FileUi) -> Unit = {}, onUp: () -> Unit = {},
-                onUpload: () -> Unit = {}, onZip: () -> Unit = {}, onNewFolder: () -> Unit = {}, onDelete: (FileUi) -> Unit = {}, onTab: (Int) -> Unit = {}) = Phone(tab = 0, onTab = onTab) {
+                onUpload: () -> Unit = {}, onZip: () -> Unit = {}, onNewFolder: () -> Unit = {}, onDelete: (FileUi) -> Unit = {}, onNewFile: () -> Unit = {}, onTab: (Int) -> Unit = {}) = Phone(tab = 0, onTab = onTab) {
     LargeTitle("الملفات")
     Column(Modifier.verticalScroll(rememberScrollStateX())) {
         Group { Row_("البوت", onClick = onBot, chevron = true, tile = Ic.Terminal to C.indigo) { Ltr { T(botName, 17, color = C.label2) } } }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledBtn("رفع ملفات", Modifier.weight(1f), ic = Ic.Upload, h = 42.dp, onClick = onUpload)
             TintedBtn("رفع ZIP", Modifier.weight(1f), C.yellow, Ic.Zip, 42.dp, onZip)
+            TintedBtn("ملف", Modifier, C.green, Ic.Plus, 42.dp, onNewFile)
             TintedBtn("مجلد", Modifier, C.teal, Ic.Plus, 42.dp, onNewFolder)
         }
         if (path.isNotEmpty()) Group { Row_("..  ${path}", onClick = onUp, tile = Ic.Back to C.gray) {} }.also { Spacer(Modifier.height(8.dp)) }
@@ -227,7 +228,7 @@ fun FilesScreen(botName: String, path: String, items: List<FileUi>, onBot: () ->
                 if (i > 0) Hairline()
                 val (ic, col) = when { f.dir -> Ic.Folder to C.blue; f.secret -> Ic.Lock to C.red; f.name.endsWith(".py") -> Ic.Code to C.yellow; f.name == "requirements.txt" -> Ic.File to C.green; else -> Ic.File to C.gray }
                 Row_(f.name, sub = (if (f.main) "الملف الرئيسي · " else "") + (if (f.dir) "${f.children} عنصر" else fmtSize(f.size)) + (if (f.secret) " · محمي" else ""),
-                    tile = ic to col, chevron = true, onClick = { onOpen(f) }) { if (f.main) Pill("main", C.yellow) }
+                    tile = ic to col, chevron = true, onClick = { onOpen(f) }, onLong = { onDelete(f) }) { if (f.main) Pill("main", C.yellow) }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -276,11 +277,11 @@ fun EditorScreen(file: String, back: String, text: String, dirty: Boolean, onTex
         val n = text.count { it == '\n' } + 1
         Ltr {
             Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(C.console).border(0.5.dp, C.sep, RoundedCornerShape(12.dp)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 10.dp)) {
-                Column(Modifier.width(36.dp), horizontalAlignment = Alignment.End) { for (i in 1..n) T("$i", 11, color = Color(0xFF48484A), mono = true, modifier = Modifier.padding(end = 8.dp), lineHeight = 16) }
+                Box(Modifier.width(40.dp), contentAlignment = Alignment.TopEnd) { T((1..n).joinToString("\n"), 11, color = Color(0xFF48484A), mono = true, modifier = Modifier.padding(end = 8.dp), lineHeight = 16, align = TextAlign.End) }
                 Box(Modifier.width(0.5.dp).fillMaxHeight().background(C.sep))
                 Box(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 10.dp, end = 10.dp)) {
                     BasicTextField(text, onText, textStyle = TextStyle(fontFamily = MonoFont, fontSize = 11.sp, lineHeight = 16.sp, color = C.label), cursorBrush = SolidColor(C.blue),
-                        visualTransformation = HighlightTransformation(), modifier = Modifier.width(700.dp))
+                        visualTransformation = if (text.length < 40_000) HighlightTransformation() else VisualTransformation.None, modifier = Modifier.width(700.dp))
                 }
             }
         }
@@ -350,10 +351,10 @@ fun UploadSheet(progress: Float?, progressText: String, onFiles: () -> Unit = {}
 }
 
 @Composable
-fun NewBotSheet(name: String, onName: (String) -> Unit = {}, onCreate: () -> Unit = {}, onClose: () -> Unit = {}) = BottomSheet(onClose) {
-    Row(verticalAlignment = Alignment.CenterVertically) { T("بوت جديد", 20, Bold, modifier = Modifier.weight(1f)); PlainBtn("إلغاء", onClick = onClose) }
-    Group(Modifier.padding(0.dp)) { FieldRow("الاسم", name, onName, "my-bot") }
-    FilledBtn("إنشاء البوت", Modifier.fillMaxWidth(), enabled = name.isNotBlank(), onClick = onCreate)
+fun NewBotSheet(name: String, onName: (String) -> Unit = {}, onCreate: () -> Unit = {}, onClose: () -> Unit = {}, title: String = "بوت جديد", label: String = "الاسم", hint: String = "my-bot") = BottomSheet(onClose) {
+    Row(verticalAlignment = Alignment.CenterVertically) { T(title, 20, Bold, modifier = Modifier.weight(1f)); PlainBtn("إلغاء", onClick = onClose) }
+    Group(Modifier.padding(0.dp)) { FieldRow(label, name, onName, hint) }
+    FilledBtn("إنشاء", Modifier.fillMaxWidth(), enabled = name.isNotBlank(), onClick = onCreate)
 }
 
 @Composable
@@ -385,3 +386,14 @@ fun ProxySheet(value: String, onValue: (String) -> Unit = {}, onSave: () -> Unit
     Group(Modifier.padding(0.dp)) { FieldRow("الوكيل", value, onValue, "socks5://host:1080") }
     FilledBtn("حفظ", Modifier.fillMaxWidth(), onClick = onSave)
 }
+
+@Composable
+fun DeleteSheet(name: String, onDelete: () -> Unit = {}, onClose: () -> Unit = {}) = BottomSheet(onClose) {
+    T("حذف «$name»؟", 20, Bold); T("لا يمكن التراجع عن الحذف.", 13, color = C.label2)
+    FilledBtn("حذف", Modifier.fillMaxWidth(), C.red, ic = Ic.Trash, onClick = onDelete)
+    TintedBtn("إلغاء", Modifier.fillMaxWidth(), C.gray, onClick = onClose)
+}
+
+@Composable
+fun Toast(text: String, modifier: Modifier = Modifier) = Row(modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().glass(C.elev, true, RoundedCornerShape(14.dp)).padding(13.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ic.Info, 18.dp, Color.White); T(text, 14, Semi, modifier = Modifier.weight(1f), lineHeight = 19) }

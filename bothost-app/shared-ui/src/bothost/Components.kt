@@ -18,12 +18,27 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun Ltr(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 
 val Squircle = RoundedCornerShape(13.dp)
+
+/** نقرة مع تغذية راجعة مرئية (شفافية عند الضغط) + نقرة مطوّلة اختيارية — بدون هذا لا يظهر أي رد فعل على الأندرويد */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.tap(enabled: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit): Modifier = composed {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    this.graphicsLayer { alpha = if (pressed) .55f else 1f; val s = if (pressed) .97f else 1f; scaleX = s; scaleY = s }
+        .combinedClickable(interactionSource = src, indication = null, enabled = enabled, onLongClick = onLong, onClick = onClick)
+}
 
 // ───── أزرار زجاجية "مائية" (Liquid Glass) ─────
 /** سطح زجاجي: تدرّج شفاف + حافة لامعة + لمعة علوية */
@@ -39,7 +54,7 @@ fun Modifier.glass(color: Color, strong: Boolean, shape: androidx.compose.ui.gra
 
 @Composable
 fun FilledBtn(text: String, modifier: Modifier = Modifier, color: Color = C.blue, fg: Color = Color.White, ic: Ic? = null, h: Dp = 50.dp, enabled: Boolean = true, onClick: () -> Unit = {}) {
-    Row(modifier.height(h).alpha(if (enabled) 1f else .45f).glass(color, true).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
+    Row(modifier.height(h).alpha(if (enabled) 1f else .45f).glass(color, true).tap(enabled, onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         if (ic != null) Icon(ic, 19.dp, fg)
         T(text, 17, Semi, fg)
@@ -48,7 +63,7 @@ fun FilledBtn(text: String, modifier: Modifier = Modifier, color: Color = C.blue
 
 @Composable
 fun TintedBtn(text: String, modifier: Modifier = Modifier, color: Color = C.blue, ic: Ic? = null, h: Dp = 44.dp, onClick: () -> Unit = {}) {
-    Row(modifier.height(h).glass(color, false).clickable(onClick = onClick).padding(horizontal = 14.dp),
+    Row(modifier.height(h).glass(color, false).tap(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)) {
         if (ic != null) Icon(ic, 18.dp, color)
         T(text, 15, Semi, color)
@@ -57,12 +72,12 @@ fun TintedBtn(text: String, modifier: Modifier = Modifier, color: Color = C.blue
 
 @Composable
 fun PlainBtn(text: String, color: Color = C.blue, onClick: () -> Unit = {}) {
-    Box(Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp)) { T(text, 17, FontWeight.Normal, color) }
+    Box(Modifier.tap(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp)) { T(text, 17, FontWeight.Normal, color) }
 }
 
 @Composable
 fun IosSwitch(on: Boolean, onChange: (Boolean) -> Unit = {}) = Ltr {
-    Box(Modifier.width(51.dp).height(31.dp).clip(RoundedCornerShape(50)).background(if (on) C.green else Color(0xFF39393D)).clickable { onChange(!on) },
+    Box(Modifier.width(51.dp).height(31.dp).clip(RoundedCornerShape(50)).background(if (on) C.green else Color(0xFF39393D)).tap { onChange(!on) },
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(Modifier.padding(2.dp).size(27.dp).clip(CircleShape).background(Color.White))
     }
@@ -90,8 +105,8 @@ fun IconTile(ic: Ic, color: Color, size: Dp = 30.dp) {
 
 @Composable
 fun Row_(title: String, modifier: Modifier = Modifier, sub: String? = null, tile: Pair<Ic, Color>? = null, titleColor: Color = C.label, chevron: Boolean = false,
-         onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.heightIn(min = 46.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+         onClick: (() -> Unit)? = null, onLong: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().let { if (onClick != null) it.tap(onLong = onLong, onClick = onClick) else it }.heightIn(min = 46.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (tile != null) IconTile(tile.first, tile.second)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { T(title, 17, color = titleColor); if (sub != null) T(sub, 13, color = C.label2) }
@@ -119,7 +134,7 @@ fun Bar(p: Float, color: Color, h: Dp = 5.dp, modifier: Modifier = Modifier) {
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit = {}) {
     Row(modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF1C1C1E)).padding(2.dp)) {
         options.forEachIndexed { i, o ->
-            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(if (i == selected) Color(0xFF636366) else Color.Transparent).clickable { onSelect(i) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(if (i == selected) Color(0xFF636366) else Color.Transparent).tap { onSelect(i) }, contentAlignment = Alignment.Center) {
                 T(o, 13, if (i == selected) Semi else FontWeight.Normal)
             }
         }
@@ -151,7 +166,7 @@ fun LargeTitle(title: String, trailing: @Composable RowScope.() -> Unit = {}) {
 @Composable
 fun NavInline(title: String, back: String, onBack: () -> Unit = {}, trailing: @Composable RowScope.() -> Unit = {}) {
     Box(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 8.dp)) {
-        Row(Modifier.align(Alignment.CenterStart).clickable(onClick = onBack).padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.align(Alignment.CenterStart).tap(onClick = onBack).padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Icon(Ic.Back, 20.dp, C.blue); T(back, 17, color = C.blue)
         }
         Ltr { T(title, 17, Semi, modifier = Modifier.align(Alignment.Center)) }
@@ -167,7 +182,7 @@ fun TabBar(selected: Int, onSelect: (Int) -> Unit = {}) {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(top = 6.dp)) {
             items.forEachIndexed { i, (ic, l) ->
                 val on = i == selected
-                Column(Modifier.weight(1f).clickable { onSelect(i) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f).tap { onSelect(i) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Icon(ic, 25.dp, if (on) C.blue else C.gray); T(l, 10, if (on) Semi else FontWeight.Normal, if (on) C.blue else C.gray)
                 }
             }
@@ -221,4 +236,4 @@ fun Console(lines: List<LogLineUi>, modifier: Modifier = Modifier, title: String
 }
 
 @Composable
-fun Box2(content: @Composable () -> Unit) = androidx.compose.foundation.layout.Box { content() }
+fun Box2(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) = androidx.compose.foundation.layout.Box { content() }
